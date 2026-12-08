@@ -83,10 +83,9 @@ export function planEpisodePush(anime: IAnime, hits: NEPHit[], blacklist: string
   for (let episodeNum = current + 1; episodeNum <= maxInNEP; episodeNum++) {
     const chosen = best.get(episodeNum)
     const slot = episodes[episodeNum - eps]
-    // A missing source file does not block a later episode that is already in the window.
-    // The cursor still moves only after that later episode is actually sent.
+    // The first missing video ends the plan. A later file must not skip the hole.
     if (!chosen?.link || !slot)
-      continue
+      break
     list.push({
       link: chosen.link,
       pushEpisodeNum: episodeNum,
