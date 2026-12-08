@@ -93,7 +93,7 @@ const menuList: MenuList[] = [
           else {
             const res = await fetchAndUpdateAnimeEpisodesInfo(store.operatingAnimeID)
             if (typeof res === 'string')
-              handleAnimeResolve(res, ctx)
+              await handleAnimeResolve(res, ctx)
 
             else
               return ctx.reply('更新失败')

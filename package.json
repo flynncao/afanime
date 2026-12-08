@@ -18,6 +18,7 @@
     "start": "node dist/start.js",
     "dev": "tsup --watch --onSuccess \"node dist/start.js\"",
     "build": "tsup",
+    "test": "node --experimental-transform-types --import ./test/register.mjs --test test/*.test.ts",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "docs:dev": "vitepress dev docs",
