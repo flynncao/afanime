@@ -5,6 +5,7 @@ import { executeAnimeEpisodeInfoTaskInOrder } from '../anime/task.js'
 import { fetchAndUpdateAnimeMetaInfo } from '../anime/index.js'
 import { handleAnimeResolve } from '../anime/event.js'
 import displayWeeklyScheduleFromRealsearch from '../realsearch/index.js'
+import { updateEachAnime } from './update-loop.js'
 import BotLogger from '#root/bot/logger.js'
 
 import { readAnimes } from '#root/models/Anime.js'
@@ -75,14 +76,17 @@ export function updateAnimeLibraryEpisodesInfo(ctx?: AnimeContext) {
     readAnimes().then(async (res) => {
       const activeAnimes = res.filter(item => item.status === 1)
       const inactiveAnimeNum = res.length - activeAnimes.length
-      let willUpdateAnimeNum = 0
-      for (const anime of activeAnimes) {
-        const actions: string = await executeAnimeEpisodeInfoTaskInOrder(anime.id, anime.name_cn)
-        const willUpdate = await handleAnimeResolve(actions, undefined)
-        if (willUpdate) {
-          willUpdateAnimeNum += 1
-        }
-      }
+      const willUpdateAnimeNum = await updateEachAnime(activeAnimes, async (anime) => {
+        const actions = await executeAnimeEpisodeInfoTaskInOrder(anime.id, anime.name_cn)
+        const callback = actions.split('#')[1]
+        if (callback === 'error')
+          throw new Error(actions)
+        return handleAnimeResolve(actions, undefined)
+      }, (anime, error) => {
+        const errMsg = `❗动画 ${anime.id}（${anime.name_cn}）推送失败：${error}`
+        Logger.logError(errMsg)
+        BotLogger.sendServerMessageAsync(errMsg)
+      })
       const msg = `${willUpdateAnimeNum}部动画推送中，有${activeAnimes.length - willUpdateAnimeNum}部动画无需更新，有${inactiveAnimeNum}部动画已归档或者放送结束`
       if (ctx) {
         await ctx.reply(msg)

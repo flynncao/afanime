@@ -13,8 +13,8 @@ export class AniSub {
     this.pushList = []
     this.episodes = anime.episodes || []
     this.pushedMaxNum = anime.current_episode
-    // maxInNEP assigned to maxed valid episode number in episodes list
-    this.maxInNEP = Math.max(this.episodes.filter(ep => ep.videoLink).length, this.pushedMaxNum)
+    // Episode number already delivered. A count of stored links is not an episode number.
+    this.maxInNEP = this.pushedMaxNum
     this.maxInBangumi = anime.eps! + anime.total_episodes - 1
   }
 

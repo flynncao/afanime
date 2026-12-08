@@ -10,4 +10,9 @@ export default antfu({
     'no-unused-vars': 'off',
     'unused-imports/no-unused-vars': 'off',
   },
+}, {
+  files: ['test/**/*.ts'],
+  rules: {
+    'test/no-import-node-test': 'off',
+  },
 })

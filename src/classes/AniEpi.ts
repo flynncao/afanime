@@ -1,9 +1,6 @@
+import Logger from '../utils/logger.js'
+import { titlesMatch } from '../utils/string.js'
 import type { AniSub } from './AniSub.js'
-import Logger from '#root/utils/logger.js'
-import { normalizedAnimeTitle } from '#root/utils/string.js'
-import { config } from '@/config/index.js'
-
-const blacklist = config.translatorBlacklist
 
 interface RSEpiInfo {
   num: number
@@ -31,8 +28,8 @@ export class AniEpi {
     this.parent = parent
   }
 
-  public isAllInfoValid(): boolean {
-    return this.isValidEpisode() && this.isValidLink() && this.isValidNum() && this.isValidTitle()
+  public isAllInfoValid(blacklist: string[] = []): boolean {
+    return this.isValidLink() && this.isValidNum() && this.isValidEpisode() && this.isValidTitle(blacklist)
   }
 
   private isValidEpisode(): boolean {
@@ -40,10 +37,13 @@ export class AniEpi {
     const epStartNum = this.parent.getAnimeInstance().eps!
     if (!episodes || !epStartNum)
       return false
-    const isValidEpisode = episodes[this.num - epStartNum]?.name || episodes[this.num - epStartNum]?.name_cn
-    if (!isValidEpisode)
+    const slot = episodes[this.num - epStartNum]
+    // A real Bangumi slot is enough. Empty name/name_cn used to reject the episode and leave the cursor unchanged.
+    if (!slot || slot.id === undefined || slot.id === null) {
       Logger.logError('isValidEpisode Error', this.num, this.title, this.link)
-    return isValidEpisode
+      return false
+    }
+    return true
   }
 
   private isValidLink(): boolean {
@@ -64,29 +64,14 @@ export class AniEpi {
     return isValidNum
   }
 
-  private isValidTitle(): boolean {
+  private isValidTitle(blacklist: string[]): boolean {
     const anime = this.parent.getAnimeInstance()
-    let phantomNameStr = anime.name_phantom ? anime.name_phantom : anime.name_cn
-    if (!phantomNameStr.includes('|') && phantomNameStr.includes(',')) {
-      phantomNameStr = phantomNameStr.replaceAll(',', '|')
-    }
-    function containsAllSubstrings(text: string, pattern: string): boolean {
-      const patternComponents = pattern.split('|').map(part => part.trim())
-      const normalizedText = normalizedAnimeTitle(text)
-      const normalizedPatternComponents = patternComponents.map(component => normalizedAnimeTitle(component))
-      return normalizedPatternComponents.every(component => normalizedText.includes(component))
-    }
     if (!anime)
       return false
-    let isValidTitle = false
-    isValidTitle = containsAllSubstrings(this.title, phantomNameStr)
-    if (blacklist && blacklist.some(substring => this.title.includes(substring))) {
-      isValidTitle = false
-    }
-    if (this.title) {
-      if (!isValidTitle)
-        Logger.logError('isValidTitle Error', this.num, this.title, this.link)
-    }
+    const phantomNameStr = anime.name_phantom ? anime.name_phantom : anime.name_cn
+    const isValidTitle = titlesMatch(this.title, phantomNameStr || '', blacklist)
+    if (this.title && !isValidTitle)
+      Logger.logError('isValidTitle Error', this.num, this.title, this.link)
     return isValidTitle
   }
 

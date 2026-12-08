@@ -1,13 +1,13 @@
 import { fetchBangumiSubjectInfoFromID } from '../bangumi/index.js'
-import { extractEpisodeNumber } from '#root/utils/string.js'
-import { AnimeModel, readSingleAnime, updateSingleAnimeQuick } from '#root/models/Anime.js'
-import { type IAnime, STATUS } from '#root/types/index.js'
+import { loadAndPlan } from './discover.js'
+import { settleDiscovery } from './settle.js'
+import { AnimeModel, readSingleAnime } from '#root/models/Anime.js'
+import type { IAnime } from '#root/types/index.js'
 import Logger from '#root/utils/logger.js'
-import { type possibleResult, useFetchNEP } from '#root/api/realsearch.js'
+import { useFetchNEP } from '#root/api/realsearch.js'
+import { config } from '#root/config/index.js'
 
 import store from '#root/databases/store.js'
-import { AniSub } from '#root/classes/AniSub.js'
-import { AniEpi } from '#root/classes/AniEpi.js'
 
 export async function getLocalAnimeDataByID(animeID: number): Promise<any> {
   return new Promise((resolve, reject) => {
@@ -53,124 +53,25 @@ export async function fetchAndUpdateAnimeMetaInfo(animeID: number): Promise<stri
     })
   })
 }
-// MENU ACTION2: Update Episode info only from bangumi
+// MENU ACTION2: Update Episode info only from bangumi.
+// Discovery never writes current_episode, pushed, or COMPLETED. The send path does that after Telegram accepts the message.
 export async function fetchAndUpdateAnimeEpisodesInfo(animeID: number): Promise<string> {
-  return new Promise((resolve, reject) => {
-    (async () => {
-      try {
-        const anime: IAnime = await readSingleAnime(animeID)
-        const query: string = anime?.query
-        const threadID: number = anime?.threadID
-        const last_episode: number = anime?.last_episode
-        const current_episode: number = anime?.current_episode
-        const id = anime?.id
-        const name = anime?.name_cn
-        const episodes = anime?.episodes
-        Logger.logInfo(`Anime Info: ${query}, threadID: ${threadID}, last_episode: ${last_episode}, current_episode: ${current_episode}, id: ${id}, name: ${name}, episodes: ${episodes}`)
-        if (!episodes || episodes.length === 0) {
-          reject(new Error('本地数据库中没有剧集信息，请查询番剧是否开通，或者使用菜单中的【拉取Bangumi剧集信息】功能'))
-        }
-        if (!(query && threadID && current_episode >= 0 && name && anime.eps)) {
-          reject(new Error('query, threadID, current_episode, name, eps字段不能为空'))
-        }
-        const queryPageNo = 0
-        const aniSubjectEntity = new AniSub(anime)
-        const nepResult: possibleResult = await useFetchNEP(query, queryPageNo)
-        if (!('data' in nepResult) || nepResult.data.length === 0) {
-          reject(new Error('读取NEP仓库时发生错误！'))
-          return
-        }
-        const dealtCode = dealNEPResult(nepResult, aniSubjectEntity)
-        if (dealtCode === 0) {
-          reject(new Error('Error in dealNEPResult'))
-          return
-        }
-        if (dealtCode === 1) {
-          resolve(`UAEI#no-need-update#${id}`)
-          return
-        }
-        if (dealtCode === 3 || 2) {
-          const dbRes = await updateSingleAnimeQuick(animeID, { episodes, current_episode: aniSubjectEntity.pushedMaxNum, last_episode: aniSubjectEntity.maxInNEP, status: (aniSubjectEntity.maxInNEP - anime.eps! + 1 === anime.total_episodes ? STATUS.COMPLETED : STATUS.AIRED) })
-          if (dbRes) {
-            Logger.logSuccess(`更新成功: ${dbRes}`)
-            if (aniSubjectEntity.getPushList().length !== 0) {
-              store.pushCenter.list = aniSubjectEntity.getPushList()
-              resolve(`UAEI#update-available#${id}`)
-            }
-            else {
-              resolve(`UAEI#no-need-update#${id}`)
-            }
-          }
-          else {
-            Logger.logError(`更新失败`)
-            reject(new Error('更新失败'))
-          }
-        }
-      }
-      catch (error) {
-        Logger.logError(`Error in fetchAndUpdateAnimeEpisodesInfo: ${error}`)
-      }
-    })()
+  return settleDiscovery(animeID, () => loadAndPlan(animeID, {
+    read: readSingleAnime,
+    search: (word, page) => useFetchNEP(word, page),
+    blacklist: config.translatorBlacklist ?? [],
+  }, {
+    setPlan(plan) {
+      store.pushCenter.list = plan.list
+      store.pushCenter.threadID = plan.threadID
+      store.pushCenter.pending = plan.pending
+      Logger.logInfo(`current pushList: ${JSON.stringify(plan.list)}`)
+    },
+    clearPlan() {
+      store.pushCenter.list = []
+      store.pushCenter.pending = null
+    },
+  }), (error) => {
+    Logger.logError(`Error in fetchAndUpdateAnimeEpisodesInfo: ${error}`)
   })
-}
-
-function dealNEPResult(nepResult: any, subject: AniSub): number {
-  // 0 - error; 1 - no need update; 2 - not complete ; 3- update
-  try {
-    for (let i = (nepResult.data.length - 1); i >= 0; i--) {
-      const item = nepResult.data[i]
-      const episodeNum = extractEpisodeNumber(item.text)
-      if (!episodeNum)
-        continue
-      const aniEpisodeEntity = new AniEpi({
-        num: episodeNum,
-        title: item.text,
-        link: item.link,
-      }, subject)
-      // console.log(`All Valid-${aniEpisodeEntity.isAllInfoValid()}-Episode ${episodeNum} - ${item.text} - ${item.link}`)
-      if (aniEpisodeEntity.isAllInfoValid()) {
-        const dbEpisodeIndex = episodeNum - subject.getAnimeInstance().eps!
-        if (subject.isValidDBEpisodeIndex(dbEpisodeIndex)) {
-          subject.episodes[dbEpisodeIndex].videoLink = item.link
-          subject.episodes[dbEpisodeIndex].pushed = true
-        }
-
-        if (subject.isValidBroadEpisodeNum(episodeNum) && episodeNum >= subject.maxInNEP && episodeNum <= subject.maxInBangumi) {
-          subject.maxInNEP = episodeNum
-        }
-      }
-    }
-
-    const current_episode = subject.getAnimeInstance().current_episode
-    const startEpiNum = subject.getAnimeInstance().eps!
-    // console.log('subject.maxInNEP ', subject.maxInNEP)
-    if (current_episode === subject.maxInNEP) {
-      return 1
-    }
-    else {
-      for (let i = subject.pushedMaxNum + 1; i <= subject.maxInNEP; i++) {
-        if (subject.isValidDBEpisodeIndex(i - startEpiNum)) {
-          const pushedLink = subject.episodes[i - startEpiNum].videoLink
-          if (pushedLink) {
-            subject.addToPushList(
-              {
-                link: pushedLink,
-                pushEpisodeNum: i,
-                bangumiID: subject.episodes[i - startEpiNum!].id,
-              },
-            )
-            if (i > subject.pushedMaxNum && pushedLink)
-              subject.pushedMaxNum = i
-          }
-        }
-      }
-
-      Logger.logInfo(`current pushList: ${JSON.stringify(subject.getPushList())}`)
-      return subject.isPushListConsisitent() ? 3 : 2
-    }
-  }
-  catch (error) {
-    Logger.logError(`Error in dealNEPResult: ${error}`)
-    return 0
-  }
 }

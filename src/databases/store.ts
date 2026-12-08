@@ -3,6 +3,7 @@ import type { Bot } from 'grammy'
 import type { ZonedDateTime } from '@js-joda/core'
 import { ATRelation } from '../bot/thread.js'
 import type { AnimeJob } from '../modules/crons/jobs.js'
+import type { PushPending } from '../modules/anime/plan.js'
 import type { AnimeContext, RealSearchAPI } from '#root/types/index.js'
 import type { IATRelationInstance } from '#root/bot/thread.js'
 
@@ -22,7 +23,7 @@ interface SharedDB {
   clock: typeof ZonedDateTime | null
   operatingAnimeID: number | null
   dashboardVisibility: DASHBOARD_VISIBILITY
-  pushCenter: { list: any[], threadID: number | null }
+  pushCenter: { list: any[], threadID: number | null, pending: PushPending | null }
   dashboardFingerprint: string
   botContextMessage: string | null
   AT: IATRelationInstance
@@ -45,6 +46,7 @@ const db: SharedDB = {
   pushCenter: {
     threadID: null,
     list: [],
+    pending: null,
   },
   AT: ATRelation.getInstance(),
   cronStatus: 0,

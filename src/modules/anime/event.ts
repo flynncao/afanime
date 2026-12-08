@@ -1,7 +1,10 @@
+import { progressAfterSend } from './progress.js'
+import { sendPushList } from './send-plan.js'
 import BotLogger from '#root/bot/logger.js'
 import type { AnimeContext } from '#root/types/index.js'
 import Logger from '#root/utils/logger.js'
 import store from '#root/databases/store.js'
+import { updateSingleAnimeQuick } from '#root/models/Anime.js'
 
 export const AcronymMap = {
   UAEI: 'fetchAndUpdateAnimeEpisodesInfo',
@@ -25,38 +28,51 @@ const handlers: {
       }
       return Promise.resolve(false)
     },
+    'error': async (animeID: number, ctx?: AnimeContext) => {
+      const msg = `❗动画 ${animeID} 拉取失败`
+      Logger.logError(msg)
+      if (ctx)
+        await ctx.reply(msg)
+      else
+        BotLogger.sendServerMessageAsync(msg)
+      return false
+    },
     'update-available': async (animeID: number, ctx?: AnimeContext) => {
       const list = store.pushCenter.list
+      const pending = store.pushCenter.pending
       const animeObject = store.AT.getThreadIDAndTitleFromID(animeID)
       const animeTitle = animeObject.title
       const threadID = animeObject.threadID
-      if (list.length === 0) {
+      if (!pending || list.length === 0) {
         const msg = `「${animeTitle}」无需更新！`
-        if (ctx) {
+        if (ctx)
           await ctx.reply(msg)
-        }
-        return Promise.resolve(false)
+        return false
       }
       const msg = `「${animeTitle}」推送中！`
-      if (ctx) {
+      if (ctx)
         await ctx.reply(msg)
+      const result = await sendPushList(list, async (item) => {
+        const episodePageLink = `https://bangumi.tv/ep/${item.bangumiID}`
+        await messenger(`原视频：${item.link}\n评论区：${episodePageLink}`, {
+          message_thread_id: threadID,
+          parse_mode: 'HTML',
+        })
+      }, async (item) => {
+        const next = progressAfterSend(pending, item)
+        await updateSingleAnimeQuick(animeID, next)
+        pending.episodes = next.episodes
+      })
+      store.pushCenter.list = []
+      store.pushCenter.pending = null
+      store.pushCenter.threadID = 0
+      if (result.error) {
+        const errMsg = `❗动画 ${animeID} 推送失败：${result.error}`
+        Logger.logError(errMsg)
+        BotLogger.sendServerMessageAsync(errMsg)
+        return result.sent > 0
       }
-      for (const item of list) {
-        if (item.link && item.link !== '') {
-          const videoLink = item.link
-          const episodePageLink = `https://bangumi.tv/ep/${item.bangumiID}`
-          await messenger(`原视频：${videoLink}\n评论区：${episodePageLink}`, {
-            message_thread_id: threadID,
-            parse_mode: 'HTML',
-          }).catch((err: Error) => {
-            BotLogger.sendServerMessageAsync(`Error in sending telegram message: ${err}`)
-          }).finally(() => {
-            store.pushCenter.list = []
-            store.pushCenter.threadID = 0
-          })
-        }
-      }
-      return Promise.resolve(true)
+      return true
     },
   },
 }
