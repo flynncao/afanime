@@ -60,7 +60,7 @@ it('a traditional filename builds a push list without moving the cursor', () => 
   const row = anime({
     id: 568572,
     name_cn: '黄泉使者',
-    current_episode: 11,
+    current_episode: 23,
     total_episodes: 24,
     episodes: Array.from({ length: 24 }, (_, index) => episode(2000 + index + 1, index + 1)),
   })
@@ -74,6 +74,70 @@ it('a traditional filename builds a push list without moving the cursor', () => 
   assert.equal(plan.code, 3)
   assert.deepEqual(plan.list.map(item => item.pushEpisodeNum), [24])
   assert.equal(plan.list[0].link, 'https://t.me/AnimeNep/24')
+})
+
+function sourceHit(name: string, episodeNum: number, date = 10) {
+  const label = String(episodeNum).padStart(2, '0')
+  return {
+    text: `${name} - ${label} [1080p]`,
+    link: `https://t.me/AnimeNep/${episodeNum}`,
+    date,
+  }
+}
+
+it('a hole stops the plan; later matches are not pushed', () => {
+  const name = '无职转生 第三季 ～到了异世界就拿出真本事～'
+  const row = anime({ current_episode: 5, name_cn: name })
+  const before = JSON.parse(JSON.stringify(row))
+  const plan = planEpisodePush(row, [sourceHit(name, 6), sourceHit(name, 8), sourceHit(name, 10)])
+  assert.deepEqual(row, before)
+  assert.equal(plan.code, 3)
+  assert.deepEqual(plan.list.map(item => item.pushEpisodeNum), [6])
+  assert.equal(plan.list[0].bangumiID, 1006)
+  assert.equal(plan.list[0].link, 'https://t.me/AnimeNep/6')
+  assert.equal(row.episodes[5].pushed, false)
+})
+
+it('a contiguous run from the next episode is pushed in order', () => {
+  const name = '无职转生 第三季 ～到了异世界就拿出真本事～'
+  const row = anime({ current_episode: 5, name_cn: name })
+  const plan = planEpisodePush(row, [sourceHit(name, 8, 30), sourceHit(name, 6, 10), sourceHit(name, 7, 20)])
+  assert.equal(plan.code, 3)
+  assert.deepEqual(plan.list.map(item => item.pushEpisodeNum), [6, 7, 8])
+  assert.deepEqual(plan.list.map(item => item.link), [
+    'https://t.me/AnimeNep/6',
+    'https://t.me/AnimeNep/7',
+    'https://t.me/AnimeNep/8',
+  ])
+  assert.equal(row.current_episode, 5)
+  assert.equal(row.episodes[7].pushed, false)
+})
+
+it('no video for the next episode yields an empty plan', () => {
+  const name = '无职转生 第三季 ～到了异世界就拿出真本事～'
+  const row = anime({ current_episode: 5, name_cn: name })
+  const plan = planEpisodePush(row, [sourceHit(name, 10), sourceHit(name, 8)])
+  assert.equal(plan.code, 1)
+  assert.deepEqual(plan.list, [])
+  assert.equal(row.current_episode, 5)
+})
+
+it('a traditional filename past a hole does not skip ahead', () => {
+  const row = anime({
+    id: 568572,
+    name_cn: '黄泉使者',
+    current_episode: 11,
+    total_episodes: 24,
+    episodes: Array.from({ length: 24 }, (_, index) => episode(2000 + index + 1, index + 1)),
+  })
+  const plan = planEpisodePush(row, [{
+    text: 'ANi | Yomi no Tsugai 黃泉使者 - 24 [1080P Baha WEB-DL AAC AVC CHT]',
+    link: 'https://t.me/AnimeNep/24',
+    date: 1_780_000_000,
+  }])
+  assert.equal(plan.code, 1)
+  assert.deepEqual(plan.list, [])
+  assert.equal(row.current_episode, 11)
 })
 
 it('glued 1080p and S01E13 become pushable episode numbers', () => {
@@ -133,8 +197,8 @@ it('discovery reads a later page and settles a fetch error', async () => {
       }
       return {
         data: [{
-          text: '无职转生 第三季 ～到了异世界就拿出真本事～ - 12',
-          link: 'https://t.me/AnimeNep/12',
+          text: '无职转生 第三季 ～到了异世界就拿出真本事～ - 05',
+          link: 'https://t.me/AnimeNep/5',
           date: 300,
         }],
       }
@@ -142,7 +206,7 @@ it('discovery reads a later page and settles a fetch error', async () => {
   }, sink)
   assert.deepEqual(searched, [0, 1])
   assert.equal(result, 'UAEI#update-available#501963')
-  assert.deepEqual(saved[0], [12])
+  assert.deepEqual(saved[0], [5])
   assert.equal(row.current_episode, 4)
 
   const settled = await Promise.race([
@@ -203,6 +267,24 @@ it('progress is written only for the episode that was sent', () => {
   assert.equal(done.status, STATUS.COMPLETED)
 })
 
+it('a prefix send stays airing when a later file was only seen', () => {
+  const pending = {
+    episodes: Array.from({ length: 12 }, (_, index) => episode(index + 1, index + 1)),
+    maxInNEP: 12,
+    eps: 1,
+    totalEpisodes: 12,
+  }
+  const next = progressAfterSend(pending, {
+    link: 'https://t.me/AnimeNep/6',
+    pushEpisodeNum: 6,
+    bangumiID: 6,
+  })
+  assert.equal(next.current_episode, 6)
+  assert.equal(next.status, STATUS.AIRED)
+  assert.equal(next.episodes[5].pushed, true)
+  assert.equal(next.episodes[11].pushed, false)
+})
+
 const episodeProbe = new mongoose.Schema({
   id: Number,
   name: String,
@@ -228,7 +310,7 @@ const AnimeProbe = mongoose.models.AnimeProbePlan || mongoose.model('AnimeProbeP
   platform: String,
 }))
 
-// Recorded https://search.acgn.es/api hits (2026-12-08). Cursors match the production rows that stayed no-need-update.
+// Recorded https://search.acgn.es/api hits (2026-12-08). Each file is past a hole, so the plan stays empty.
 const heldRows = [
   {
     id: 501963,
@@ -237,7 +319,6 @@ const heldRows = [
     total_episodes: 12,
     text: 'Comicat 爱恋字幕社 | Mushoku Tensei S3 无职转生 第三季 ～到了异世界就拿出真本事～ - 12 [1080P GB MP4]',
     link: 'https://t.me/AnimeNep/135200',
-    push: [12],
   },
   {
     id: 568572,
@@ -246,7 +327,6 @@ const heldRows = [
     total_episodes: 24,
     text: 'ANi | Yomi no Tsugai 黃泉使者 - 12 [1080P Baha WEB-DL AAC AVC CHT]',
     link: 'https://t.me/AnimeNep/130353',
-    push: [12],
   },
   {
     id: 606263,
@@ -255,7 +335,6 @@ const heldRows = [
     total_episodes: 13,
     text: 'ANi | 主播女孩重度依賴 - 13 [1080P Baha WEB-DL AAC AVC CHT]',
     link: 'https://t.me/AnimeNep/130661',
-    push: [13],
   },
   {
     id: 377130,
@@ -264,11 +343,10 @@ const heldRows = [
     total_episodes: 13,
     text: 'NEST | Witch Hat Atelier 尖帽子的魔法工房 - S01E13 [CR WEB-DL 1080p AVC AAC JPSC]',
     link: 'https://t.me/AnimeNep/130494',
-    push: [13],
   },
 ]
 
-it('a findOne document plans the same episodes as the plain DB record', () => {
+it('a later episode does not skip a hole, on a plain row or a findOne document', () => {
   for (const row of heldRows) {
     const length = row.total_episodes
     const record = anime({
@@ -283,16 +361,78 @@ it('a findOne document plans the same episodes as the plain DB record', () => {
     const plain = planEpisodePush(record, hits)
     const document = AnimeProbe.hydrate(record)
     const fromDatabase = planEpisodePush(document as never, hits)
-    assert.equal(plain.code, 3, row.name_cn)
-    assert.deepEqual(plain.list.map(item => item.pushEpisodeNum), row.push)
-    assert.deepEqual(fromDatabase.list.map(item => item.pushEpisodeNum), plain.list.map(item => item.pushEpisodeNum), row.name_cn)
+    assert.equal(plain.code, 1, row.name_cn)
+    assert.deepEqual(plain.list, [], row.name_cn)
+    assert.deepEqual(fromDatabase.list, [], row.name_cn)
     assert.equal(fromDatabase.code, plain.code)
     assert.equal(document.current_episode, row.current_episode)
-    assert.equal(document.episodes[row.push[0] - 1].pushed, false)
+    assert.equal(record.current_episode, row.current_episode)
   }
 })
 
-it('discovery marks a held mongoose row update-available', async () => {
+it('a findOne document plans the next episode the same way as the plain record', () => {
+  const name = '无职转生 第三季 ～到了异世界就拿出真本事～'
+  const record = anime({
+    id: 501963,
+    name_cn: name,
+    query: name,
+    current_episode: 5,
+    total_episodes: 12,
+    episodes: Array.from({ length: 12 }, (_, index) => episode(4000 + index + 1, index + 1)),
+  })
+  const hits = [{
+    text: 'Comicat 爱恋字幕社 | Mushoku Tensei S3 无职转生 第三季 ～到了异世界就拿出真本事～ - 06 [1080P GB MP4]',
+    link: 'https://t.me/AnimeNep/135200',
+    date: 1_780_000_000,
+  }]
+  const plain = planEpisodePush(record, hits)
+  const document = AnimeProbe.hydrate(record)
+  const fromDatabase = planEpisodePush(document as never, hits)
+  assert.equal(plain.code, 3)
+  assert.deepEqual(plain.list.map(item => item.pushEpisodeNum), [6])
+  assert.equal(plain.list[0].bangumiID, 4006)
+  assert.deepEqual(fromDatabase.list.map(item => item.pushEpisodeNum), [6])
+  assert.equal(fromDatabase.list[0].bangumiID, plain.list[0].bangumiID)
+  assert.equal(fromDatabase.code, plain.code)
+  assert.equal(document.current_episode, 5)
+  assert.equal(document.episodes[5].pushed, false)
+})
+
+it('discovery marks a held mongoose row update-available when the next episode matches', async () => {
+  const name = '黄泉使者'
+  const record = anime({
+    id: 568572,
+    name_cn: name,
+    query: name,
+    current_episode: 5,
+    total_episodes: 24,
+    episodes: Array.from({ length: 24 }, (_, index) => episode(5000 + index + 1, index + 1)),
+  })
+  const document = AnimeProbe.hydrate(record)
+  const saved: number[][] = []
+  const result = await loadAndPlan(record.id, {
+    read: async () => document as never,
+    blacklist: ['Up to 21°C'],
+    search: async () => ({
+      data: [{
+        text: 'ANi | Yomi no Tsugai 黃泉使者 - 06 [1080P Baha WEB-DL AAC AVC CHT]',
+        link: 'https://t.me/AnimeNep/130353',
+        date: 1_780_000_000,
+      }],
+    }),
+  }, {
+    setPlan(plan) {
+      saved.push(plan.list.map((item: { pushEpisodeNum: number }) => item.pushEpisodeNum))
+    },
+    clearPlan() {},
+  })
+  assert.equal(result, 'UAEI#update-available#568572')
+  assert.deepEqual(saved[0], [6])
+  assert.equal(document.current_episode, 5)
+  assert.equal(document.episodes[5].pushed, false)
+})
+
+it('discovery does not schedule a file that skips a hole', async () => {
   const row = heldRows[1]
   const record = anime({
     id: row.id,
@@ -316,8 +456,8 @@ it('discovery marks a held mongoose row update-available', async () => {
     },
     clearPlan() {},
   })
-  assert.equal(result, `UAEI#update-available#${row.id}`)
-  assert.deepEqual(saved[0], row.push)
+  assert.equal(result, `UAEI#no-need-update#${row.id}`)
+  assert.deepEqual(saved, [])
   assert.equal(document.current_episode, row.current_episode)
 })
 

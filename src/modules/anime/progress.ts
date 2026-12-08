@@ -11,6 +11,10 @@ export function progressAfterSend(pending: PushPending, item: PushItem) {
       pushed: true,
     }
   }
+  // 完结 only when this send is the season finale. The planner stops at the first
+  // hole, so a later file cannot be sent — or complete the season — while a gap
+  // sits between it and the cursor. Episodes already behind current_episode are
+  // not rechecked here.
   const fillsSeason = item.pushEpisodeNum === pending.maxInNEP
     && pending.maxInNEP - pending.eps + 1 === pending.totalEpisodes
   return {
