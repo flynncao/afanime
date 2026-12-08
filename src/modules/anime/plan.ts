@@ -30,18 +30,32 @@ export interface EpisodePlan {
   totalEpisodes: number
 }
 
+// findOne() returns a mongoose document. Spreading it keeps only $__ and _doc, so name, eps, and episode ids disappear and every hit fails closed as no-need-update. A plain JSON replay still plans those episodes.
+function storedAnime(anime: IAnime): IAnime {
+  const record = unwrap(anime)
+  const episodes = (record.episodes || []).map(episode => ({ ...unwrap(episode) }))
+  return { ...record, episodes }
+}
+
+function unwrap<T>(value: T): T {
+  if (value !== null && typeof value === 'object' && 'toObject' in value) {
+    const toObject = (value as { toObject?: unknown }).toObject
+    if (typeof toObject === 'function')
+      return toObject.call(value) as T
+  }
+  return value
+}
+
 export function planEpisodePush(anime: IAnime, hits: NEPHit[], blacklist: string[] = []): EpisodePlan {
-  const eps = anime.eps!
-  const episodes = anime.episodes || []
-  const current = anime.current_episode ?? 0
-  const totalEpisodes = anime.total_episodes
+  const source = storedAnime(anime)
+  const eps = source.eps!
+  const episodes = source.episodes || []
+  const current = source.current_episode ?? 0
+  const totalEpisodes = source.total_episodes
   const maxBangumi = eps + totalEpisodes - 1
   let maxInNEP = current
   const best = new Map<number, { link: string, date: number }>()
-  const subject = new AniSub({
-    ...anime,
-    episodes: episodes.map(episode => ({ ...episode })),
-  })
+  const subject = new AniSub(source)
 
   for (const hit of hits) {
     const text = hit.text || ''

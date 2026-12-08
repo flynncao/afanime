@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { it } from 'node:test'
+import mongoose from 'mongoose'
 import { extractEpisodeNumber, titlesMatch } from '../src/utils/string.ts'
 import { planEpisodePush } from '../src/modules/anime/plan.ts'
 import { NEP_PAGE_SIZE, loadAndPlan } from '../src/modules/anime/discover.ts'
@@ -200,6 +201,124 @@ it('progress is written only for the episode that was sent', () => {
   })
   assert.equal(done.current_episode, 3)
   assert.equal(done.status, STATUS.COMPLETED)
+})
+
+const episodeProbe = new mongoose.Schema({
+  id: Number,
+  name: String,
+  name_cn: String,
+  videoLink: String,
+  pushed: Boolean,
+}, { _id: false })
+
+const AnimeProbe = mongoose.models.AnimeProbePlan || mongoose.model('AnimeProbePlan', new mongoose.Schema({
+  id: Number,
+  name_cn: String,
+  name_phantom: String,
+  query: String,
+  threadID: Number,
+  current_episode: Number,
+  last_episode: Number,
+  total_episodes: Number,
+  eps: Number,
+  status: Number,
+  episodes: [episodeProbe],
+  summary: String,
+  name: String,
+  platform: String,
+}))
+
+// Recorded https://search.acgn.es/api hits (2026-12-08). Cursors match the production rows that stayed no-need-update.
+const heldRows = [
+  {
+    id: 501963,
+    name_cn: '无职转生 第三季 ～到了异世界就拿出真本事～',
+    current_episode: 5,
+    total_episodes: 12,
+    text: 'Comicat 爱恋字幕社 | Mushoku Tensei S3 无职转生 第三季 ～到了异世界就拿出真本事～ - 12 [1080P GB MP4]',
+    link: 'https://t.me/AnimeNep/135200',
+    push: [12],
+  },
+  {
+    id: 568572,
+    name_cn: '黄泉使者',
+    current_episode: 5,
+    total_episodes: 24,
+    text: 'ANi | Yomi no Tsugai 黃泉使者 - 12 [1080P Baha WEB-DL AAC AVC CHT]',
+    link: 'https://t.me/AnimeNep/130353',
+    push: [12],
+  },
+  {
+    id: 606263,
+    name_cn: '主播女孩重度依赖',
+    current_episode: 5,
+    total_episodes: 13,
+    text: 'ANi | 主播女孩重度依賴 - 13 [1080P Baha WEB-DL AAC AVC CHT]',
+    link: 'https://t.me/AnimeNep/130661',
+    push: [13],
+  },
+  {
+    id: 377130,
+    name_cn: '尖帽子的魔法工房',
+    current_episode: 2,
+    total_episodes: 13,
+    text: 'NEST | Witch Hat Atelier 尖帽子的魔法工房 - S01E13 [CR WEB-DL 1080p AVC AAC JPSC]',
+    link: 'https://t.me/AnimeNep/130494',
+    push: [13],
+  },
+]
+
+it('a findOne document plans the same episodes as the plain DB record', () => {
+  for (const row of heldRows) {
+    const length = row.total_episodes
+    const record = anime({
+      id: row.id,
+      name_cn: row.name_cn,
+      query: row.name_cn,
+      current_episode: row.current_episode,
+      total_episodes: length,
+      episodes: Array.from({ length }, (_, index) => episode(4000 + index + 1, index + 1)),
+    })
+    const hits = [{ text: row.text, link: row.link, date: 1_780_000_000 }]
+    const plain = planEpisodePush(record, hits)
+    const document = AnimeProbe.hydrate(record)
+    const fromDatabase = planEpisodePush(document as never, hits)
+    assert.equal(plain.code, 3, row.name_cn)
+    assert.deepEqual(plain.list.map(item => item.pushEpisodeNum), row.push)
+    assert.deepEqual(fromDatabase.list.map(item => item.pushEpisodeNum), plain.list.map(item => item.pushEpisodeNum), row.name_cn)
+    assert.equal(fromDatabase.code, plain.code)
+    assert.equal(document.current_episode, row.current_episode)
+    assert.equal(document.episodes[row.push[0] - 1].pushed, false)
+  }
+})
+
+it('discovery marks a held mongoose row update-available', async () => {
+  const row = heldRows[1]
+  const record = anime({
+    id: row.id,
+    name_cn: row.name_cn,
+    query: row.name_cn,
+    current_episode: row.current_episode,
+    total_episodes: row.total_episodes,
+    episodes: Array.from({ length: row.total_episodes }, (_, index) => episode(5000 + index + 1, index + 1)),
+  })
+  const document = AnimeProbe.hydrate(record)
+  const saved: number[][] = []
+  const result = await loadAndPlan(row.id, {
+    read: async () => document as never,
+    blacklist: ['Up to 21°C'],
+    search: async () => ({
+      data: [{ text: row.text, link: row.link, date: 1_780_000_000 }],
+    }),
+  }, {
+    setPlan(plan) {
+      saved.push(plan.list.map((item: { pushEpisodeNum: number }) => item.pushEpisodeNum))
+    },
+    clearPlan() {},
+  })
+  assert.equal(result, `UAEI#update-available#${row.id}`)
+  assert.deepEqual(saved[0], row.push)
+  assert.equal(document.current_episode, row.current_episode)
 })
 
 it('one anime failure does not stop the next anime', async () => {
