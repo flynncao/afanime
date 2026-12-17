@@ -4,6 +4,7 @@ export default defineConfig((options) => {
   return {
     entry: [
       'src/start.ts',
+      'src/provision-cli.ts',
     ],
     splitting: true,
     sourcemap: true,

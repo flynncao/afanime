@@ -1,5 +1,4 @@
 import type { Context } from 'grammy'
-import type { MenuRange } from '@grammyjs/menu'
 import { Menu } from '@grammyjs/menu'
 import store from '#root/databases/store.js'
 import Logger from '#root/utils/logger.js'
@@ -10,6 +9,7 @@ import { fetchAndUpdateAnimeEpisodesInfo, fetchAndUpdateAnimeMetaInfo } from '#r
 import { deleteAnime, readAnimes, updateSingleAnimeQuick } from '#root/models/Anime.js'
 import { handleAnimeResolve } from '#root/modules/anime/event.js'
 import * as animeJobs from '#root/modules/crons/jobs.js'
+import { createAnimeDashboardMenu } from '#root/modules/anime/dashboard-menu.js'
 
 interface MenuButton {
   text: string
@@ -155,14 +155,10 @@ const menuList: MenuList[] = [
   },
 ]
 
-function sharedIdent(): string {
-  return store.dashboardFingerprint
-}
-
 export async function createAllMenus(): Promise<string | Error> {
   const init = async (resolve: any) => {
     const builder = new ClassicMenuBuilder('my-menu-identifier')
-    const globalMenuObj: Record<string, ProducedMenu<AnimeContext>> = {}
+    const globalMenuObj: Record<string, Menu<AnimeContext>> = {}
     const dashboardMenu = initAnimeDashboardMenu()
     // Auto-register
     // TODO: refactor: add composer for builder
@@ -193,46 +189,22 @@ export async function createAllMenus(): Promise<string | Error> {
   })
 }
 
-const statusLabelArr: string[] = [
-  '🟡',
-  '🟢',
-  '✅',
-  '⭕',
-]
-
-export function initAnimeDashboardMenu(): ProducedMenu<AnimeContext> | Error {
+export function initAnimeDashboardMenu() {
   try {
-    const rangedMenu = new Menu<AnimeContext>('anime-dashboard', { autoAnswer: true }).dynamic(async (ctx: AnimeContext, range: MenuRange<AnimeContext>) => {
-      const res = await readAnimes()
-      for (const item of res) {
-        if (store.dashboardVisibility === 0 || (store.dashboardVisibility === 1 && item.status === STATUS.AIRED)) {
-          range.text(`${item.name_cn}  (${item.current_episode < item.eps ? '~' : item.current_episode}/${item.total_episodes + item.eps - 1}) ${statusLabelArr[item.status]}`, (ctx) => {
-            store.operatingAnimeID = item.id
-            return ctx.reply(`${item.name_cn} :第${item.current_episode}集已推送`, { reply_markup: store.menus['anime-action'] })
-          }).row()
-        }
-      }
+    return createAnimeDashboardMenu({
+      readAnimes: async () => readAnimes(),
+      visibility: () => store.dashboardVisibility,
+      setVisibility: (value) => {
+        store.dashboardVisibility = value
+      },
+      actionMarkup: () => store.menus['anime-action'],
+      onDaily: ctx => animeJobs.updateAnimeLibraryEpisodesInfo(ctx),
+      onWeekly: ctx => animeJobs.updateAnimeLibraryMetaInfo(ctx),
+      onOpen: (id) => {
+        store.operatingAnimeID = id
+      },
+      log: message => Logger.logInfo(message),
     })
-    return rangedMenu.row().text(
-      () => `🔄当前显示${store.dashboardVisibility === 0 ? '全部' : '追番中'}动画信息`,
-      (ctx) => {
-        store.dashboardVisibility = store.dashboardVisibility === 0 ? 1 : 0
-        ctx.answerCallbackQuery('切换成功')
-        ctx.editMessageReplyMarkup(store.menus['anime-dashboard'].reply_markup)
-      },
-    ).row().text(
-      () => `🔆执行日常番剧放送任务`,
-      (ctx) => {
-        animeJobs.updateAnimeLibraryEpisodesInfo(ctx)
-        ctx.answerCallbackQuery('执行成功')
-      },
-    ).text(
-      () => `📥执行周常元信息拉取任务`,
-      (ctx) => {
-        animeJobs.updateAnimeLibraryMetaInfo(ctx)
-        ctx.answerCallbackQuery('执行成功')
-      },
-    ).row().text('取消', ctx => ctx.deleteMessage())
   }
   catch (error: any) {
     return error

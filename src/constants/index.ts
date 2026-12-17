@@ -9,6 +9,7 @@ export const commandList: Command[] = [
   { command: 'settings', description: '打开机器人设置' },
   { command: 'about', description: `关于${config.botName ? config.botName : '这个机器人'}` },
   { command: 'create', description: '创建一个新的动画, 使用/getid命令可以获取当前频道的id' },
+  { command: 'season', description: '接入本季 Bangumi 热度前排。/season dry 只预览' },
   { command: 'dashboard', description: '显示数据库中所有动画的统计信息(推荐私聊！）' },
   { command: 'info', description: '显示当前动画的元信息' },
   { command: 'menu', description: '显示当前频道绑定动画的菜单' },
