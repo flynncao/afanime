@@ -65,6 +65,9 @@ export class Anime {
   @prop({ required: false, default: '' })
   public name_phantom?: string
 
+  @prop({ required: false, type: () => [String] })
+  public aliases?: string[]
+
   /** Required: False */
   @prop({ required: false })
   public date!: string

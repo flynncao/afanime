@@ -1,5 +1,6 @@
 import Logger from '../utils/logger.js'
 import { titlesMatch } from '../utils/string.js'
+import type { IAnime } from '../types/index.js'
 import type { AniSub } from './AniSub.js'
 
 interface RSEpiInfo {
@@ -64,12 +65,11 @@ export class AniEpi {
     return isValidNum
   }
 
-  private isValidTitle(blacklist: string[]): boolean {
+  private isValidTitle(blacklist: string[] = []): boolean {
     const anime = this.parent.getAnimeInstance()
     if (!anime)
       return false
-    const phantomNameStr = anime.name_phantom ? anime.name_phantom : anime.name_cn
-    const isValidTitle = titlesMatch(this.title, phantomNameStr || '', blacklist)
+    const isValidTitle = candidateTitles(anime).some(name => titlesMatch(this.title, name, blacklist))
     if (this.title && !isValidTitle)
       Logger.logError('isValidTitle Error', this.num, this.title, this.link)
     return isValidTitle
@@ -82,4 +82,19 @@ export class AniEpi {
   public getTitle(): string {
     return this.title
   }
+}
+
+function candidateTitles(anime: IAnime): string[] {
+  const primary = (anime.name_phantom || anime.name_cn || '').trim()
+  const extra = Array.isArray(anime.aliases) ? anime.aliases : []
+  const seen = new Set<string>()
+  const names: string[] = []
+  for (const name of [primary, ...extra]) {
+    const trimmed = String(name || '').trim()
+    if (!trimmed || seen.has(trimmed))
+      continue
+    seen.add(trimmed)
+    names.push(trimmed)
+  }
+  return names
 }
