@@ -1,6 +1,5 @@
 import type { IAnime } from '#root/types/index.js'
 import { readAnimes } from '#root/models/Anime.js'
-import Logger from '#root/utils/logger.js'
 
 interface IATRelation {
   threadID: number
@@ -76,10 +75,7 @@ export class ATRelation {
   }
 
   public async initRelations() {
-    const res = await readAnimes().catch((err) => {
-      Logger.logError(`ATRelation: ${err}`)
-      return []
-    })
+    const res = await readAnimes()
     if (res.length === 0)
       return
     res.forEach((anime: IAnime) => {
