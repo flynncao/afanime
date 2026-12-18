@@ -72,6 +72,7 @@ export interface IAnime {
   rating?: IRating
   episodes?: any[]
   name_phantom?: string
+  aliases?: string[]
 
   /** Required: False */
   date?: string

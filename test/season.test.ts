@@ -8,6 +8,7 @@ import {
   seasonSearchBody,
   seasonWindow,
   subjectsFromSearch,
+  toSavedAnime,
 } from '../src/modules/anime/season.ts'
 
 const NOW = new Date('2026-12-17T03:00:00Z')
@@ -154,6 +155,71 @@ it('dry-run previews adds and does not create topics or write', async () => {
   assert.equal(text.includes('预览'), true)
   assert.equal(text.includes('学生会也有洞！'), true)
   assert.equal(text.includes('status=2'), true)
+})
+
+it('a sequel stores the first Bangumi sort and infobox aliases', () => {
+  const saved = toSavedAnime({
+    id: 568244,
+    name: 'Kusuriya no Hitorigoto 3rd Season',
+    name_cn: '药屋少女的呢喃 第三季',
+    date: '2026-10-04',
+    episodeCount: 12,
+    totalEpisodes: 24,
+    infobox: [{
+      key: '别名',
+      value: [
+        { v: '药屋少女的呢喃 第三季' },
+        { v: 'The Apothecary Diaries Season 3' },
+      ],
+    }],
+    episodes: [
+      { id: 3, name: 'c', name_cn: '', sort: 51 },
+      { id: 1, name: 'a', name_cn: '', sort: 49 },
+      { id: 2, name: 'b', name_cn: '', sort: 50 },
+    ],
+  }, 9, '2026-12-18')
+  assert.equal(saved.eps, 49)
+  assert.equal(saved.current_episode, 0)
+  assert.equal(saved.total_episodes, 12)
+  assert.deepEqual(saved.episodes.map(episode => episode.id), [1, 2, 3])
+  assert.equal(saved.episodes.every(episode => episode.pushed === false), true)
+  assert.equal(saved.name_phantom, '药屋少女的呢喃 第三季')
+  assert.equal(saved.name_phantom.includes('|'), false)
+  assert.deepEqual(saved.aliases, ['The Apothecary Diaries Season 3'])
+  assert.equal(saved.status, STATUS.AIRED)
+})
+
+it('backfill runs only for newly added shows and never on dry-run', async () => {
+  const seen: number[][] = []
+  const api = deps({
+    backfill: async (added: { id: number }[]) => {
+      seen.push(added.map(item => item.id))
+    },
+  })
+  await api.run()
+  assert.deepEqual(seen, [[554779]])
+
+  const drySeen: number[][] = []
+  const dry = deps({
+    backfill: async (added: { id: number }[]) => {
+      drySeen.push(added.map(item => item.id))
+    },
+  })
+  await dry.run({ dryRun: true })
+  assert.deepEqual(drySeen, [])
+  assert.equal(dry.saved.length, 0)
+
+  const failed: number[] = []
+  const blocked = deps({
+    backfill: async (added: { id: number }[]) => {
+      failed.push(...added.map(item => item.id))
+    },
+    createTopic: async () => {
+      throw new Error('not enough rights')
+    },
+  })
+  await blocked.run()
+  assert.deepEqual(failed, [])
 })
 
 it('a forum permission error is reported and nothing is saved', async () => {

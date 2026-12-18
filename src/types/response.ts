@@ -44,6 +44,7 @@ export interface IEpisode {
   name_cn: string
   videoLink: string
   pushed: boolean
+  sort?: number
 }
 
 interface Collection {

@@ -48,11 +48,33 @@ export function foldChinese(input: string): string {
   return folded
 }
 
+// Trailing 「第二季」/「第2季」 only. A season word in the middle stays, so a long title still has to match in full.
+const SEASON_TAIL = /第[0-9一二三四五六七八九十百]+季$/u
+
+export function trailingSeason(title: string): string {
+  const match = foldChinese(normalizedAnimeTitle(title)).match(SEASON_TAIL)
+  return match?.[0] ?? ''
+}
+
+export function titleKey(title: string): string {
+  const folded = foldChinese(normalizedAnimeTitle(title))
+  const stripped = folded.replace(SEASON_TAIL, '')
+  if (stripped.length < 2)
+    return folded
+  return stripped
+}
+
+export function filenameHasSeason(text: string, mark: string): boolean {
+  if (!mark)
+    return false
+  return foldChinese(normalizedAnimeTitle(text)).includes(mark)
+}
+
 export function titlesMatch(text: string, phantom: string, blacklist: string[] = []): boolean {
   let pattern = phantom || ''
   if (!pattern.includes('|') && pattern.includes(','))
     pattern = pattern.replaceAll(',', '|')
-  const parts = pattern.split('|').map(part => foldChinese(normalizedAnimeTitle(part.trim()))).filter(Boolean)
+  const parts = pattern.split('|').map(part => titleKey(part.trim())).filter(Boolean)
   if (parts.length === 0)
     return false
   if (blacklist.some(item => item && (text.includes(item) || foldChinese(text).includes(foldChinese(item)))))

@@ -1,6 +1,6 @@
 import { AniEpi } from '../../classes/AniEpi.js'
 import { AniSub } from '../../classes/AniSub.js'
-import { extractEpisodeNumber } from '../../utils/string.js'
+import { extractEpisodeNumber, filenameHasSeason, trailingSeason } from '../../utils/string.js'
 import type { IAnime } from '../../types/index.js'
 
 export interface NEPHit {
@@ -46,20 +46,42 @@ function unwrap<T>(value: T): T {
   return value
 }
 
+// current_episode 0 means nothing was pushed. A sequel's first file is eps (the Bangumi sort), not 1.
+function nextEpisode(current: number, eps: number): number {
+  return Math.max(current + 1, eps)
+}
+
+// Absolute sort (49) wins when it sits in this season. 01/02/03 count only if the filename still says 第二季/第三季, so a previous season's「- 01」is not this season's first episode.
+function broadcastEpisode(raw: number, eps: number, total: number, text: string, seasonMark: string): number | null {
+  if (!Number.isFinite(raw) || raw <= 0)
+    return null
+  const max = eps + total - 1
+  if (raw >= eps && raw <= max)
+    return raw
+  if (!seasonMark || eps <= 1 || raw > total)
+    return null
+  if (!filenameHasSeason(text, seasonMark))
+    return null
+  const mapped = eps + raw - 1
+  if (mapped < eps || mapped > max)
+    return null
+  return mapped
+}
+
 export function planEpisodePush(anime: IAnime, hits: NEPHit[], blacklist: string[] = []): EpisodePlan {
   const source = storedAnime(anime)
   const eps = source.eps!
   const episodes = source.episodes || []
   const current = source.current_episode ?? 0
   const totalEpisodes = source.total_episodes
-  const maxBangumi = eps + totalEpisodes - 1
+  const seasonMark = trailingSeason(source.name_cn || '') || trailingSeason(source.name_phantom || '')
   let maxInNEP = current
   const best = new Map<number, { link: string, date: number }>()
   const subject = new AniSub(source)
 
   for (const hit of hits) {
     const text = hit.text || ''
-    const episodeNum = extractEpisodeNumber(text)
+    const episodeNum = broadcastEpisode(extractEpisodeNumber(text), eps, totalEpisodes, text, seasonMark)
     if (!episodeNum)
       continue
     const candidate = new AniEpi({
@@ -68,8 +90,6 @@ export function planEpisodePush(anime: IAnime, hits: NEPHit[], blacklist: string
       link: hit.link || '',
     }, subject)
     if (!candidate.isAllInfoValid(blacklist))
-      continue
-    if (episodeNum < eps || episodeNum > maxBangumi)
       continue
     const date = Number(hit.date) || 0
     const previous = best.get(episodeNum)
@@ -80,7 +100,7 @@ export function planEpisodePush(anime: IAnime, hits: NEPHit[], blacklist: string
   }
 
   const list: PushItem[] = []
-  for (let episodeNum = current + 1; episodeNum <= maxInNEP; episodeNum++) {
+  for (let episodeNum = nextEpisode(current, eps); episodeNum <= maxInNEP; episodeNum++) {
     const chosen = best.get(episodeNum)
     const slot = episodes[episodeNum - eps]
     // The first missing video ends the plan. A later file must not skip the hole.

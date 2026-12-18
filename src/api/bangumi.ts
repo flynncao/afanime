@@ -124,12 +124,14 @@ export async function useFetchBangumiEpisodesInfo(id: number, ctx?: AnimeContext
 
       const localEpisodes: IEpisode[] = []
       for (const item of res?.data?.data) {
+        const sort = Number(item.sort)
         localEpisodes.push({
           id: item.id,
           name: item.name,
           name_cn: item.name_cn,
           videoLink: '',
           pushed: false,
+          sort: Number.isInteger(sort) && sort >= 1 ? sort : undefined,
         })
       }
       if (dailyTask === false) {

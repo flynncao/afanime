@@ -1,4 +1,5 @@
 import { STATUS } from '#root/types/index.js'
+import { titleKey } from '#root/utils/string.js'
 
 export const DEFAULT_SEASON_LIMIT = 10
 export const MAX_SEASON_LIMIT = 30
@@ -32,7 +33,8 @@ export interface LoadedSeasonAnime {
   totalEpisodes?: number
   summary?: string
   platform?: string
-  episodes?: { id: number, name: string, name_cn: string }[]
+  episodes?: { id: number, name: string, name_cn: string, sort?: number }[]
+  infobox?: { key?: string, value?: unknown }[]
   images?: {
     small?: string
     grid?: string
@@ -48,6 +50,7 @@ export interface SavedSeasonAnime {
   name: string
   query: string
   name_phantom: string
+  aliases: string[]
   threadID: number
   status: number
   current_episode: number
@@ -80,6 +83,7 @@ export interface ProvisionDeps {
   load: (id: number) => Promise<LoadedSeasonAnime>
   save: (anime: SavedSeasonAnime) => Promise<void>
   remember?: (anime: { id: number, threadID: number, name_cn: string }) => void
+  backfill?: (added: { id: number, name_cn: string, threadID: number }[]) => Promise<void>
 }
 
 function pad(month: number): string {
@@ -161,6 +165,69 @@ export function errorText(error: unknown): string {
   return 'unknown error'
 }
 
+function wholeSort(value: unknown): number | null {
+  const sort = Number(value)
+  if (!Number.isInteger(sort) || sort < 1)
+    return null
+  return sort
+}
+
+function orderedEpisodes(episodes: LoadedSeasonAnime['episodes']): { episodes: NonNullable<LoadedSeasonAnime['episodes']>, eps: number } {
+  const source = episodes ?? []
+  const ranked = source.map((episode, index) => ({ episode, index, sort: wholeSort(episode.sort) }))
+  if (!ranked.some(item => item.sort !== null))
+    return { episodes: source, eps: 1 }
+  ranked.sort((a, b) => {
+    if (a.sort === null && b.sort === null)
+      return a.index - b.index
+    if (a.sort === null)
+      return 1
+    if (b.sort === null)
+      return -1
+    if (a.sort !== b.sort)
+      return a.sort - b.sort
+    return a.index - b.index
+  })
+  const first = ranked.find(item => item.sort !== null)
+  return { episodes: ranked.map(item => item.episode), eps: first?.sort ?? 1 }
+}
+
+function aliasValues(value: unknown): string[] {
+  if (typeof value === 'string')
+    return [value]
+  if (!Array.isArray(value))
+    return []
+  const names: string[] = []
+  for (const item of value) {
+    if (typeof item === 'string')
+      names.push(item)
+    else if (item && typeof item === 'object' && typeof (item as { v?: unknown }).v === 'string')
+      names.push((item as { v: string }).v)
+  }
+  return names
+}
+
+export function aliasesFromInfobox(infobox: LoadedSeasonAnime['infobox'], primary: string): string[] {
+  const primaryKey = titleKey(primary)
+  const seen = new Set<string>()
+  const aliases: string[] = []
+  for (const row of infobox ?? []) {
+    if (row?.key !== '别名')
+      continue
+    for (const alias of aliasValues(row.value)) {
+      const trimmed = alias.trim()
+      if (!trimmed)
+        continue
+      const key = titleKey(trimmed)
+      if (!key || key.length < 2 || key === primaryKey || seen.has(key))
+        continue
+      seen.add(key)
+      aliases.push(trimmed)
+    }
+  }
+  return aliases
+}
+
 function totalEpisodeCount(loaded: LoadedSeasonAnime): number {
   const count = loaded.episodeCount ?? 0
   const total = loaded.totalEpisodes ?? 0
@@ -179,21 +246,23 @@ function airStatus(date: string | undefined, today: string): number {
 
 export function toSavedAnime(loaded: LoadedSeasonAnime, threadID: number, today: string): SavedSeasonAnime {
   const name = displayName(loaded)
+  const ordered = orderedEpisodes(loaded.episodes)
   const saved: SavedSeasonAnime = {
     id: loaded.id,
     name_cn: name,
     name: (loaded.name || '').trim() || name,
     query: name,
     name_phantom: name,
+    aliases: aliasesFromInfobox(loaded.infobox, name),
     threadID,
     status: airStatus(loaded.date, today),
     current_episode: 0,
-    eps: 1,
+    eps: ordered.eps,
     total_episodes: totalEpisodeCount(loaded),
     summary: loaded.summary ?? '',
     platform: loaded.platform || 'TV',
     date: loaded.date,
-    episodes: (loaded.episodes ?? []).map(episode => ({
+    episodes: ordered.episodes.map(episode => ({
       id: episode.id,
       bangumiID: loaded.id,
       name: episode.name || '',
@@ -266,6 +335,8 @@ export async function provisionSeasonal(deps: ProvisionDeps): Promise<ProvisionR
       report.failed.push({ id: item.id, name_cn: item.name_cn, error: errorMessage })
     }
   }
+  if (!deps.dryRun && report.added.length > 0 && deps.backfill)
+    await deps.backfill(report.added)
   return report
 }
 

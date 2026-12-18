@@ -6,6 +6,8 @@ import { fetchAndUpdateAnimeMetaInfo } from '../anime/index.js'
 import { handleAnimeResolve } from '../anime/event.js'
 import displayWeeklyScheduleFromRealsearch from '../realsearch/index.js'
 import { updateEachAnime } from './update-loop.js'
+import { BUILTIN_CRONS, resolveCronJobs } from './seed.js'
+import { formatProvisionReport, runSeasonalProvision } from '#root/modules/anime/provision.js'
 import BotLogger from '#root/bot/logger.js'
 
 import { readAnimes } from '#root/models/Anime.js'
@@ -132,30 +134,51 @@ export function timestamp() {
   console.log('⌛Timestamp:', new Date().valueOf())
 }
 
+export function provisionSeasonalTop() {
+  runSeasonalProvision().then((report) => {
+    BotLogger.sendServerMessageAsync(formatProvisionReport(report), {}, true)
+  }).catch((error) => {
+    Logger.logError(`seasonal provision failed: ${error}`)
+  })
+}
+
+const handlers: Record<string, () => void> = {
+  updateAnimeLibraryEpisodesInfo,
+  updateAnimeLibraryMetaInfo,
+  timestamp,
+  provisionSeasonalTop,
+}
+
 export async function instantiateJobs(): Promise<AnimeJob[]> {
-  const jobs: AnimeJob[] = [
-    new AnimeJob('updateAnimeLibraryEpisodesInfo', '0 0 8 * * *', updateAnimeLibraryEpisodesInfo, true),
-    new AnimeJob('updateAnimeLibraryMetaInfo', '0 0 0 * * 1', updateAnimeLibraryMetaInfo, true),
-    new AnimeJob('timestamp', '*/1 * * * *', timestamp, false),
-  ]
-  const jobInstances: AnimeJob[] = []
+  const jobs = BUILTIN_CRONS.map((seed) => {
+    const handler = handlers[seed.key]
+    if (!handler)
+      throw new Error(`missing cron handler: ${seed.key}`)
+    return new AnimeJob(seed.key, seed.value, handler, seed.enabled)
+  })
 
   try {
     const data = await readCrons()
-    if (data.length === 0) {
-      await CronModel.create(jobs.map((job: any) => {
-        return { key: job.name, value: job.schedule, enabled: job.enabled }
-      }))
+    const resolved = resolveCronJobs(data.map(row => ({
+      key: row.key,
+      value: row.value,
+      enabled: row.enabled,
+    })))
+    if (resolved.insert.length > 0) {
+      await Promise.all(resolved.insert.map(row => CronModel.updateOne(
+        { key: row.key },
+        { $setOnInsert: row },
+        { upsert: true },
+      )))
     }
     for (const job of jobs) {
-      const jobData = data.find(item => item.key === job.name)
-      if (jobData) {
-        job.setTime(new CronTime(jobData.value))
-        job.setEnabled(jobData.enabled)
-      }
-      jobInstances.push(job)
+      const row = resolved.jobs.find(item => item.key === job.name)
+      if (!row)
+        continue
+      job.setTime(new CronTime(row.value))
+      job.setEnabled(row.enabled)
     }
-    return jobInstances
+    return jobs
   }
   catch (error) {
     Logger.logError(`Error while loading or saving crons from DB', ${error}`)
