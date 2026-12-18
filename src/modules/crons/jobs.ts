@@ -9,6 +9,7 @@ import { updateEachAnime } from './update-loop.js'
 import BotLogger from '#root/bot/logger.js'
 
 import { readAnimes } from '#root/models/Anime.js'
+import store from '#root/databases/store.js'
 import type { AnimeContext } from '#root/types/index.js'
 import { CronModel, readCrons } from '#root/models/Cron.js'
 import Logger from '#root/utils/logger.js'
@@ -77,6 +78,7 @@ export function updateAnimeLibraryEpisodesInfo(ctx?: AnimeContext) {
       const activeAnimes = res.filter(item => item.status === 1)
       const inactiveAnimeNum = res.length - activeAnimes.length
       const willUpdateAnimeNum = await updateEachAnime(activeAnimes, async (anime) => {
+        store.AT.ensure(anime.id, anime.threadID, anime.name_cn)
         const actions = await executeAnimeEpisodeInfoTaskInOrder(anime.id, anime.name_cn)
         const callback = actions.split('#')[1]
         if (callback === 'error')

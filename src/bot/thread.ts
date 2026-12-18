@@ -34,6 +34,14 @@ export class ATRelation {
     })
   }
 
+  public ensure(animeID: number, threadID: number, title: string) {
+    if (!animeID || !threadID)
+      return
+    if (this.getThreadIDAndTitleFromID(animeID).threadID)
+      return
+    this.insertOne(animeID, threadID, title)
+  }
+
   public updateTitle(animeID: number, title: string) {
     const relations = this.relations
     const matched = relations.find((relation: IATRelation) => relation.id === animeID)

@@ -5,9 +5,10 @@ import type { AnimeContext, IAnime } from '#root/types/index.js'
 import { readSingleAnime } from '#root/models/Anime.js'
 import { objToString } from '#root/utils/string.js'
 import * as animeJobs from '#root/modules/crons/jobs.js'
-import { useFetchSchedule } from '#root/api/realsearch.js'
 import displayWeeklyScheduleFromRealsearch from '#root/modules/realsearch/index.js'
 import { config } from '#root/config/index.js'
+import { formatProvisionReport, runSeasonalProvision } from '#root/modules/anime/provision.js'
+import { errorText, normalizeLimit } from '#root/modules/anime/season.js'
 
 export default function registerCommandHandler() {
   const { bot, menus } = store
@@ -27,6 +28,22 @@ export default function registerCommandHandler() {
 
   bot.command('create', async (ctx) => {
     await ctx.conversation.enter('createNewConversation')
+  })
+
+  bot.command('season', async (ctx) => {
+    const args = String(ctx.match ?? '').trim().split(/\s+/).filter(Boolean)
+    const dryRun = args.includes('dry') || args.includes('dry-run')
+    const limitArg = args.find(arg => /^\d+$/.test(arg))
+    const limit = limitArg ? normalizeLimit(Number(limitArg)) : undefined
+    await ctx.reply(dryRun ? '预览本季 Bangumi 热度前排，不会建话题，也不会写库。' : '开始接入本季 Bangumi 热度前排…')
+    try {
+      const report = await runSeasonalProvision({ dryRun, limit })
+      await ctx.reply(formatProvisionReport(report))
+    }
+    catch (error) {
+      Logger.logError(`season provision failed: ${errorText(error)}`)
+      await ctx.reply(`季番接入失败：${errorText(error)}`)
+    }
   })
 
   bot.command('about', async (ctx) => {

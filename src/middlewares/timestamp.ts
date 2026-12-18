@@ -15,6 +15,4 @@ export default async function responseTime(
   await next()
   const after = Instant.now().toEpochMilli()
   Logger.logDebug(`Response time: ${after - before} ms`)
-  if (store.menus['anime-dashboard'].update)
-    store.menus['anime-dashboard'].update()
 }

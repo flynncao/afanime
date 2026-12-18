@@ -22,9 +22,8 @@ interface SharedDB {
   menus: any
   clock: typeof ZonedDateTime | null
   operatingAnimeID: number | null
-  dashboardVisibility: DASHBOARD_VISIBILITY
+  dashboardVisibility: number
   pushCenter: { list: any[], threadID: number | null, pending: PushPending | null }
-  dashboardFingerprint: string
   botContextMessage: string | null
   AT: IATRelationInstance
   cronStatus: CRON_JOB_STATUS
@@ -41,7 +40,6 @@ const db: SharedDB = {
   clock: null,
   operatingAnimeID: null,
   dashboardVisibility: DASHBOARD_VISIBILITY.AIRED,
-  dashboardFingerprint: 'default',
   botContextMessage: '',
   pushCenter: {
     threadID: null,

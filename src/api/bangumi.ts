@@ -74,7 +74,9 @@ class DedicatedAxios {
     return this.sendRequest('get', params)
   }
 
-  public async post(params?: any) {
+  public async post(url: string, body?: object, params?: object) {
+    this.reset(url)
+    return this.sendRequest('post', params, body)
   }
 
   public async put(params?: any) {
@@ -87,6 +89,14 @@ const dedicatedAxios = new DedicatedAxios(axiosInstanceConfig, axiosInstanceRque
 /**
  * APIS
  */
+
+export async function useSearchBangumiSubjects(body: object, limit: number): Promise<{ data?: any[] }> {
+  const res: any = await dedicatedAxios.post('/v0/search/subjects', body, {
+    limit,
+    offset: 0,
+  })
+  return res?.data
+}
 
 export async function useFetchBangumiSubjectInfo(subject_id: number): Promise<BangumiSubjectInfoResponseData> {
   return new Promise ((resolve: any, reject: any) => {
