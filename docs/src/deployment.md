@@ -136,6 +136,10 @@ environment:
 
 ![image.png](/img/deployment/image%2011.png)
 
+### 合并后自动更新（可选）
+
+已有 Linux 服务器和正在运行的 Compose 项目时，可[配置持续部署](./continuous-deployment.md)。只更新机器人，不重建 MongoDB。
+
 #  bot初配置
 
 这时候回到刚刚我们创建的telegram bot里：（可以在telegram直接查找它的名字或者用户名）

@@ -133,7 +133,7 @@ export default function registerCommandHandler() {
   })
 
   bot.command('schedule', async (ctx: AnimeContext) => {
-    displayWeeklyScheduleFromRealsearch(-1, ctx)
+    await displayWeeklyScheduleFromRealsearch(-1, ctx)
   })
   Logger.logSuccess('Command handler regisred')
 

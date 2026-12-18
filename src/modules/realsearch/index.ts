@@ -6,7 +6,7 @@ import BotLogger from '#root/bot/logger.js'
 import type { AnimeContext } from '#root/types/index.js'
 
 export default function displayWeeklyScheduleFromRealsearch(weekday = -1, ctx?: AnimeContext) {
-  useFetchSchedule().then((res) => {
+  return useFetchSchedule().then(async (res) => {
     const timetable: string[][] = [[], [], [], [], [], [], []]
     const replaceCharAt = (str: string, index: number, char: string) => {
       if (index < 0 || index >= str.length) {
@@ -63,12 +63,12 @@ export default function displayWeeklyScheduleFromRealsearch(weekday = -1, ctx?: 
       })
     }
     if (ctx && ctx.message && !isAdminChatID(ctx.message.from.id)) {
-      ctx.reply(message)
+      await ctx.reply(message)
     }
     else {
-      BotLogger.sendServerMessage(message, {
+      await BotLogger.sendServerMessageAsync(message, {
         parse_mode: 'MarkdownV2',
-      })
+      }, true)
     }
   }).catch((error) => {
     console.log('=>(command-handler.ts:125) error', error)

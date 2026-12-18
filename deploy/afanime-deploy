@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# OpenSSH forced command. The project path comes from authorized_keys, never CI.
+set -euo pipefail
+[[ ${SSH_ORIGINAL_COMMAND:-} =~ ^deploy\ (sha256:[0-9a-f]{64})$ ]] || exit 64
+image="flynncao/afanime@${BASH_REMATCH[1]}"
+cd -- "${1:?Compose project directory required}"
+exec 9>.afanime-deploy.lock
+flock -w 300 9
+
+current=afanime-local:current
+previous=afanime-local:previous
+if ! docker compose config --format json | jq -e --arg image "$current" \
+  '.services.afanime | .image == $image and .healthcheck == null' >/dev/null; then
+  echo "Expected afanime image: $current with image-provided healthcheck" >&2
+  exit 1
+fi
+container=$(docker compose ps -aq afanime)
+old=$(docker inspect --format '{{.Image}}' "$container")
+docker pull "$image"
+candidate=$(docker image inspect --format '{{.Id}}' "$image")
+if [[ $(docker image inspect --format '{{if .Config.Healthcheck}}{{index .Config.Healthcheck.Test 0}}{{end}}' "$image") != CMD-SHELL ]]; then
+  echo "Missing bot readiness check" >&2
+  exit 1
+fi
+if [[ $candidate == "$old" && $(docker inspect --format '{{.State.Health.Status}}' "$container") == healthy ]]; then
+  echo "Already running $image"
+  exit 0
+fi
+
+switch_bot() {
+  docker image tag "$1" "$current" &&
+    docker compose up -d --no-deps --no-build --pull never --force-recreate \
+      --timeout 90 --wait --wait-timeout 90 afanime
+}
+
+# Keep the actual running image, including when the initial deployment used latest.
+if [[ $candidate != "$old" ]]; then
+  docker image tag "$old" "$previous"
+fi
+# Finish the switch or rollback even if the client disconnects mid-restart.
+trap '' HUP
+if switch_bot "$candidate"; then
+  echo "Ready: $image"
+  exit 0
+fi
+echo "Deployment failed, restoring $previous" >&2
+if ! switch_bot "$previous"; then
+  echo "Rollback failed; inspect docker compose logs afanime on the server" >&2
+fi
+exit 1

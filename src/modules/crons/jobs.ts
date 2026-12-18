@@ -68,66 +68,68 @@ export class AnimeJob extends CronJob {
   }
 }
 
-function optionalMessenger(msg: string, ctx?: AnimeContext, otherConfig: { message_thread_id?: number } = {}): any {
-  return ctx ? ctx.reply(msg, otherConfig) : BotLogger.sendServerMessageAsync(msg, otherConfig, true)
+// Commands, menus and Cron launch work outside the polling loop.
+export const activeJobs = new Set<Promise<void>>()
+
+function track(job: Promise<void>) {
+  activeJobs.add(job)
+  job.catch(error => Logger.logError(`Scheduled task failed: ${error}`))
+    .finally(() => activeJobs.delete(job))
 }
 
 export function updateAnimeLibraryEpisodesInfo(ctx?: AnimeContext) {
+  track(displayWeeklyScheduleFromRealsearch(moment().day()))
+  track(updateEpisodes(ctx))
+}
+
+async function updateEpisodes(ctx?: AnimeContext) {
   const formattedDate = moment().format('YYYY-MM-DD HH:mm:ss')
-  displayWeeklyScheduleFromRealsearch(moment().day())
-  BotLogger.sendServerMessageAsync(`现在是${formattedDate}！拉取动画仓库中～`, {}, true)!.then(() => {
-    readAnimes().then(async (res) => {
-      const activeAnimes = res.filter(item => item.status === 1)
-      const inactiveAnimeNum = res.length - activeAnimes.length
-      const willUpdateAnimeNum = await updateEachAnime(activeAnimes, async (anime) => {
-        store.AT.ensure(anime.id, anime.threadID, anime.name_cn)
-        const actions = await executeAnimeEpisodeInfoTaskInOrder(anime.id, anime.name_cn)
-        const callback = actions.split('#')[1]
-        if (callback === 'error')
-          throw new Error(actions)
-        return handleAnimeResolve(actions, undefined)
-      }, (anime, error) => {
-        const errMsg = `❗动画 ${anime.id}（${anime.name_cn}）推送失败：${error}`
-        Logger.logError(errMsg)
-        BotLogger.sendServerMessageAsync(errMsg)
-      })
-      const msg = `${willUpdateAnimeNum}部动画推送中，有${activeAnimes.length - willUpdateAnimeNum}部动画无需更新，有${inactiveAnimeNum}部动画已归档或者放送结束`
-      if (ctx) {
-        await ctx.reply(msg)
-      }
-      BotLogger.sendServerMessageAsync(msg)
-    })
+  await BotLogger.sendServerMessageAsync(`现在是${formattedDate}！拉取动画仓库中～`, {}, true)
+  const res = await readAnimes()
+  const activeAnimes = res.filter(item => item.status === 1)
+  const inactiveAnimeNum = res.length - activeAnimes.length
+  const willUpdateAnimeNum = await updateEachAnime(activeAnimes, async (anime) => {
+    store.AT.ensure(anime.id, anime.threadID, anime.name_cn)
+    const actions = await executeAnimeEpisodeInfoTaskInOrder(anime.id, anime.name_cn)
+    if (actions.split('#')[1] === 'error')
+      throw new Error(actions)
+    return handleAnimeResolve(actions, undefined)
+  }, (anime, error) => {
+    const errMsg = `❗动画 ${anime.id}（${anime.name_cn}）推送失败：${error}`
+    Logger.logError(errMsg)
+    BotLogger.sendServerMessageAsync(errMsg)
   })
+  const msg = `${willUpdateAnimeNum}部动画推送中，有${activeAnimes.length - willUpdateAnimeNum}部动画无需更新，有${inactiveAnimeNum}部动画已归档或者放送结束`
+  if (ctx)
+    await ctx.reply(msg)
+  await BotLogger.sendServerMessageAsync(msg, {}, true)
 }
 
 export function updateAnimeLibraryMetaInfo(ctx?: AnimeContext) {
+  track(updateMeta(ctx))
+}
+
+async function updateMeta(ctx?: AnimeContext) {
   const formattedDate = moment().format('YYYY-MM-DD HH:mm:ss')
-  optionalMessenger(`现在是${formattedDate}！拉取动画元信息中～`, undefined, {}).then(() => {
-    readAnimes().then(async (res) => {
-      let success = 0
-      let total = res.length
-      for (const anime of res) {
-        if (anime.status === 2 || anime.status === 3) {
-          // skip completed or archived anime
-          total--
-          continue
-        }
-        const actions = (await fetchAndUpdateAnimeMetaInfo(anime.id)).split('#')
-        if (actions[0] === 'error') {
-          BotLogger.sendServerMessageAsync(`❗${actions[1]}`, undefined, true)
-        }
-        else {
-          success += 1
-        }
-      }
-      const message = `✅${success}部动画元信息拉取完成！成功率${(success / total * 100.0).toFixed(0)}%。`
-      if (ctx) {
-        await ctx.reply(message)
-      }
-      BotLogger.sendServerMessageAsync(`✅${success}部动画元信息拉取完成！成功率${(success / total * 100.0).toFixed(0)}%。`)
-    })
-  },
-  )
+  await BotLogger.sendServerMessageAsync(`现在是${formattedDate}！拉取动画元信息中～`, {}, true)
+  const res = await readAnimes()
+  let success = 0
+  let total = res.length
+  for (const anime of res) {
+    if (anime.status === 2 || anime.status === 3) {
+      total--
+      continue
+    }
+    const actions = (await fetchAndUpdateAnimeMetaInfo(anime.id)).split('#')
+    if (actions[0] === 'error')
+      await BotLogger.sendServerMessageAsync(`❗${actions[1]}`, undefined, true)
+    else
+      success++
+  }
+  const message = `✅${success}部动画元信息拉取完成！成功率${(success / total * 100.0).toFixed(0)}%。`
+  if (ctx)
+    await ctx.reply(message)
+  await BotLogger.sendServerMessageAsync(message, {}, true)
 }
 
 export function timestamp() {
@@ -135,11 +137,9 @@ export function timestamp() {
 }
 
 export function provisionSeasonalTop() {
-  runSeasonalProvision().then((report) => {
-    BotLogger.sendServerMessageAsync(formatProvisionReport(report), {}, true)
-  }).catch((error) => {
-    Logger.logError(`seasonal provision failed: ${error}`)
-  })
+  track(runSeasonalProvision().then(async (report) => {
+    await BotLogger.sendServerMessageAsync(formatProvisionReport(report), {}, true)
+  }))
 }
 
 const handlers: Record<string, () => void> = {
@@ -157,33 +157,20 @@ export async function instantiateJobs(): Promise<AnimeJob[]> {
     return new AnimeJob(seed.key, seed.value, handler, seed.enabled)
   })
 
-  try {
-    const data = await readCrons()
-    const resolved = resolveCronJobs(data.map(row => ({
-      key: row.key,
-      value: row.value,
-      enabled: row.enabled,
-    })))
-    if (resolved.insert.length > 0) {
-      await Promise.all(resolved.insert.map(row => CronModel.updateOne(
-        { key: row.key },
-        { $setOnInsert: row },
-        { upsert: true },
-      )))
-    }
-    for (const job of jobs) {
-      const row = resolved.jobs.find(item => item.key === job.name)
-      if (!row)
-        continue
-      job.setTime(new CronTime(row.value))
-      job.setEnabled(row.enabled)
-    }
-    return jobs
+  const resolved = resolveCronJobs(await readCrons())
+  if (resolved.insert.length > 0) {
+    await Promise.all(resolved.insert.map(row => CronModel.updateOne(
+      { key: row.key },
+      { $setOnInsert: row },
+      { upsert: true },
+    )))
   }
-  catch (error) {
-    Logger.logError(`Error while loading or saving crons from DB', ${error}`)
-    return []
+  for (const job of jobs) {
+    const row = resolved.jobs.find(item => item.key === job.name)!
+    job.setTime(new CronTime(row.value, locale))
+    job.setEnabled(row.enabled)
   }
+  return jobs
 }
 
 export function setCronTime(jobName: string, time: string) {

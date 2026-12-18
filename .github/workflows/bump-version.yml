@@ -1,28 +1,50 @@
-# example 2: on merge to master from pull request (recommended)
 name: Bump version
 on:
-  pull_request:
-    types:
-      - closed
-    branches:
-      - main
+  workflow_call:
+    inputs:
+      digest:
+        type: string
+        required: true
+    secrets:
+      DOCKERHUB_USERNAME:
+        required: true
+      DOCKERHUB_TOKEN:
+        required: true
 
 jobs:
-  build:
-    if: github.event.pull_request.merged == true
-    runs-on: ubuntu-22.04
+  tag:
+    runs-on: ubuntu-latest
+    concurrency: afanime-version
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
-          fetch-depth: '0'
-
+          fetch-depth: 0
+      - name: Reuse the Git tag on retry
+        id: existing
+        run: |
+          tag=$(git for-each-ref --points-at HEAD --count=1 --sort=-v:refname --format='%(refname:short)' 'refs/tags/v*')
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: Bump version and push tag
-        uses: anothrNick/github-tag-action@v1 # Don't use @master or @v1 unless you're happy to test the latest version
+        if: steps.existing.outputs.tag == ''
+        id: bump
+        uses: anothrNick/github-tag-action@v1
         env:
-          GITHUB_TOKEN: ${{ secrets.AFANIME_GITHUB_TAG_BUMP_TOKEN }} # if you don't want to set write permissions use a PAT token
+          GITHUB_TOKEN: ${{ github.token }}
           DEFAULT_BUMP: patch
           WITH_V: true
           PRERELEASE: false
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Alias the promoted image without rebuilding
+        env:
+          DIGEST: ${{ inputs.digest }}
+          TAG: ${{ steps.existing.outputs.tag || steps.bump.outputs.new_tag }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9][a-zA-Z0-9_.-]*$ ]]
+          git fetch --no-tags origin "refs/tags/$TAG"
+          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$GITHUB_SHA"
+          docker buildx imagetools create --prefer-index=false -t "flynncao/afanime:$TAG" "flynncao/afanime@$DIGEST"
