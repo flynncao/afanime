@@ -1,11 +1,18 @@
 import { bangumiUserApi } from './bangumi.js'
+import type { DeliverDeps } from './deliver.js'
 import type { SubscribeDeps } from './service.js'
+import store from '#root/databases/store.js'
 import { readAnimes } from '#root/models/Anime.js'
 import {
   deleteBangumiBinding,
+  listBangumiBindings,
   readBangumiBinding,
   saveBangumiBinding,
 } from '#root/models/BangumiBinding.js'
+import {
+  hasBangumiEpisodeDelivery,
+  recordBangumiEpisodeDelivery,
+} from '#root/models/BangumiEpisodeDelivery.js'
 
 export function productionSubscribeDeps(): SubscribeDeps {
   return {
@@ -18,6 +25,28 @@ export function productionSubscribeDeps(): SubscribeDeps {
     tracked: async () => {
       const rows = await readAnimes()
       return rows.map(row => ({ id: row.id, name_cn: row.name_cn }))
+    },
+  }
+}
+
+export function productionDeliverDeps(): DeliverDeps {
+  return {
+    listBindings: listBangumiBindings,
+    getBinding: readBangumiBinding,
+    bangumi: bangumiUserApi,
+    tracked: async () => {
+      const rows = await readAnimes()
+      return rows.map(row => ({ id: row.id, name_cn: row.name_cn }))
+    },
+    ledger: {
+      has: hasBangumiEpisodeDelivery,
+      record: recordBangumiEpisodeDelivery,
+    },
+    async sendPrivate(chatId, text) {
+      const bot = store.bot
+      if (!bot)
+        throw new Error('Bot is not initialized')
+      await bot.api.sendMessage(chatId, text, { parse_mode: 'HTML' })
     },
   }
 }

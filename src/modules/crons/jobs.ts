@@ -7,6 +7,8 @@ import { handleAnimeResolve } from '../anime/event.js'
 import displayWeeklyScheduleFromRealsearch from '../realsearch/index.js'
 import { updateEachAnime } from './update-loop.js'
 import { BUILTIN_CRONS, resolveCronJobs } from './seed.js'
+import { beginDailyPushRun, notifyBoundUsersOfPushes, takeDailyPushRun } from '#root/modules/subscribe/deliver.js'
+import { productionDeliverDeps } from '#root/modules/subscribe/runtime.js'
 import { formatProvisionReport, runSeasonalProvision } from '#root/modules/anime/provision.js'
 import BotLogger from '#root/bot/logger.js'
 
@@ -14,6 +16,7 @@ import { readAnimes } from '#root/models/Anime.js'
 import store from '#root/databases/store.js'
 import type { AnimeContext } from '#root/types/index.js'
 import { CronModel, readCrons } from '#root/models/Cron.js'
+import { safeErrorText } from '#root/modules/subscribe/token.js'
 import Logger from '#root/utils/logger.js'
 
 const locale = 'Asia/Shanghai'
@@ -83,26 +86,38 @@ export function updateAnimeLibraryEpisodesInfo(ctx?: AnimeContext) {
 }
 
 async function updateEpisodes(ctx?: AnimeContext) {
-  const formattedDate = moment().format('YYYY-MM-DD HH:mm:ss')
-  await BotLogger.sendServerMessageAsync(`现在是${formattedDate}！拉取动画仓库中～`, {}, true)
-  const res = await readAnimes()
-  const activeAnimes = res.filter(item => item.status === 1)
-  const inactiveAnimeNum = res.length - activeAnimes.length
-  const willUpdateAnimeNum = await updateEachAnime(activeAnimes, async (anime) => {
-    store.AT.ensure(anime.id, anime.threadID, anime.name_cn)
-    const actions = await executeAnimeEpisodeInfoTaskInOrder(anime.id, anime.name_cn)
-    if (actions.split('#')[1] === 'error')
-      throw new Error(actions)
-    return handleAnimeResolve(actions, undefined)
-  }, (anime, error) => {
-    const errMsg = `❗动画 ${anime.id}（${anime.name_cn}）推送失败：${error}`
-    Logger.logError(errMsg)
-    BotLogger.sendServerMessageAsync(errMsg)
-  })
-  const msg = `${willUpdateAnimeNum}部动画推送中，有${activeAnimes.length - willUpdateAnimeNum}部动画无需更新，有${inactiveAnimeNum}部动画已归档或者放送结束`
-  if (ctx)
-    await ctx.reply(msg)
-  await BotLogger.sendServerMessageAsync(msg, {}, true)
+  beginDailyPushRun()
+  try {
+    const formattedDate = moment().format('YYYY-MM-DD HH:mm:ss')
+    await BotLogger.sendServerMessageAsync(`现在是${formattedDate}！拉取动画仓库中～`, {}, true)
+    const res = await readAnimes()
+    const activeAnimes = res.filter(item => item.status === 1)
+    const inactiveAnimeNum = res.length - activeAnimes.length
+    const willUpdateAnimeNum = await updateEachAnime(activeAnimes, async (anime) => {
+      store.AT.ensure(anime.id, anime.threadID, anime.name_cn)
+      const actions = await executeAnimeEpisodeInfoTaskInOrder(anime.id, anime.name_cn)
+      if (actions.split('#')[1] === 'error')
+        throw new Error(actions)
+      return handleAnimeResolve(actions, undefined)
+    }, (anime, error) => {
+      const errMsg = `❗动画 ${anime.id}（${anime.name_cn}）推送失败：${error}`
+      Logger.logError(errMsg)
+      BotLogger.sendServerMessageAsync(errMsg)
+    })
+    const msg = `${willUpdateAnimeNum}部动画推送中，有${activeAnimes.length - willUpdateAnimeNum}部动画无需更新，有${inactiveAnimeNum}部动画已归档或者放送结束`
+    if (ctx)
+      await ctx.reply(msg)
+    await BotLogger.sendServerMessageAsync(msg, {}, true)
+  }
+  finally {
+    const pushes = takeDailyPushRun()
+    try {
+      await notifyBoundUsersOfPushes(pushes, productionDeliverDeps())
+    }
+    catch (error) {
+      Logger.logError(`Private episode delivery failed: ${safeErrorText(error)}`)
+    }
+  }
 }
 
 export function updateAnimeLibraryMetaInfo(ctx?: AnimeContext) {
