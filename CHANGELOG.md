@@ -12,6 +12,10 @@ A row saved before sequel offsets were stored still had `eps: 1` and empty alias
 
 Seasonal provision still skips a show that is already stored, and it still creates no second topic. An airing skipped show whose `current_episode` is 0 is backfilled on the same ordered discovery and send path. A show already past episode 0 is left alone. Completed titles such as 无职, 黄泉, 主播, and 尖帽子 are not reopened. The catch-up list is the current season heat chart, not the whole library. A dry run does not backfill.
 
+### Episode pushes use the database thread
+
+The anime-to-topic map is loaded at startup and `ensure` does not replace a threadID that is already in memory. After a manual edit, a database import, or a recreated topic, the next push still used the old thread and Telegram returned `message thread not found`. Discovery already reads `threadID` from the database for that anime. The send path now posts to that planned thread. An unchanged threadID still goes to the same topic. Matching, contiguous episode order, and completed titles are unchanged.
+
 ## Day 2 — 2026-12-18
 
 ### Sequel numbers and alternate titles
