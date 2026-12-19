@@ -109,6 +109,12 @@ export async function readSingleAnime(animeID: number): Promise<any> {
   return AnimeModel.findOne({ id: animeID })
 }
 
+export async function readAnimeByThreadID(threadID: number): Promise<any> {
+  if (!threadID)
+    return null
+  return AnimeModel.findOne({ threadID })
+}
+
 export async function updateSingleAnimeQuick(animeID: number, anime: any, successMessage: string = '更新成功'): Promise<any> {
   return new Promise((resolve, reject) => {
     AnimeModel.updateOne({

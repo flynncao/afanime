@@ -2,7 +2,7 @@ import { welcomeMessages } from '#root/constants/index.js'
 import Logger from '#root/utils/logger.js'
 import store from '#root/databases/store.js'
 import type { AnimeContext, IAnime } from '#root/types/index.js'
-import { readSingleAnime } from '#root/models/Anime.js'
+import { readAnimeByThreadID } from '#root/models/Anime.js'
 import { objToString } from '#root/utils/string.js'
 import * as animeJobs from '#root/modules/crons/jobs.js'
 import displayWeeklyScheduleFromRealsearch from '#root/modules/realsearch/index.js'
@@ -75,8 +75,7 @@ export default function registerCommandHandler() {
       ctx.reply('请在频道内使用此命令！')
       return
     }
-    const animeID = store.AT.getAnimeIDFromThreadID(threadID)
-    readSingleAnime(animeID).catch((err) => {
+    readAnimeByThreadID(threadID).catch((err) => {
       throw new Error(err)
     }).then((anime: IAnime) => {
       if (anime && anime.images) {
@@ -105,10 +104,7 @@ export default function registerCommandHandler() {
       ctx.reply(ctx.message?.message_thread_id?.toString() ?? '请在频道内发消息来获取ID！')
       return
     }
-    const animeID = store.AT.getAnimeIDFromThreadID(messageThreadID)
-    if (!animeID)
-      return
-    const animeData: IAnime = await readSingleAnime(animeID)
+    const animeData: IAnime = await readAnimeByThreadID(messageThreadID)
     if (animeData) {
       delete animeData.episodes
       await ctx.reply(objToString(animeData), {

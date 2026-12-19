@@ -2,6 +2,18 @@
 
 ## Day 3 — 2026-12-19
 
+### Topic lookups and the push notice read the database
+
+PR #98 made the next episode send use the `threadID` stored for that anime. The `「…」推送中！` notice still took the title from the map loaded at startup, and `/info` and `/meta` still found the anime by looking up that map with the current topic id. Those reads now use the database row. A topic id changed after startup is enough for `/info` and `/meta` in the new topic. The notice title is the stored `name_cn`. Matching, contiguous episode order, and completed titles are unchanged.
+
+### `/create` cancels on a first `/exit` query
+
+After the Bangumi id and topic id, `/create` asks for the RealSearch query. Typing `/exit` there used to continue, and the new row was saved with query `/exit`. That first query now uses the same collector as the dashboard query and match prompts. `/exit` cancels. A slash command other than `/exit` is refused. A normal query still saves.
+
+### Incomplete RealSearch pages do not jump `current_episode`
+
+Discovery already reads up to 6 pages of 24 hits and stops at a short page. Planning still stops at the first missing episode, and `current_episode` moves only after Telegram accepts a send. A later page that only has episode 13, with episode 1 missing, leaves `current_episode` at 0.
+
 ### Alias matches keep the match string constraints
 
 A stored Bangumi alias used to count as a full replacement for the match string. For `我的可爱对黑岩目高不管用`, the alias `Kuroiwa Medaka ni Watashi no Kawaii ga Tsuujinai` matched an NC-Raws episode 07 file that the match string `heibaiSub  Kuroiwa Medaka ni Watashi no Kawaii ga Tsuujinai  | WebRip | AVC-8bit 1080P AAC | CHT&JPN` excluded. The topic then received that file.
