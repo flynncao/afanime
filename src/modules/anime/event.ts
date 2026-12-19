@@ -42,7 +42,7 @@ const handlers: {
       const pending = store.pushCenter.pending
       const animeObject = store.AT.getThreadIDAndTitleFromID(animeID)
       const animeTitle = animeObject.title
-      const threadID = animeObject.threadID
+      const threadID = store.pushCenter.threadID
       if (!pending || list.length === 0) {
         const msg = `「${animeTitle}」无需更新！`
         if (ctx)
@@ -55,7 +55,7 @@ const handlers: {
       const result = await sendPushList(list, async (item) => {
         const episodePageLink = `https://bangumi.tv/ep/${item.bangumiID}`
         await messenger(`原视频：${item.link}\n评论区：${episodePageLink}`, {
-          message_thread_id: threadID,
+          message_thread_id: threadID ?? undefined,
           parse_mode: 'HTML',
         })
       }, async (item) => {

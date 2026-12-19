@@ -2,6 +2,10 @@
 
 ## Day 3 — 2026-12-19
 
+### Slash commands are not stored as menu values
+
+While the bot is waiting for a query string or a match string, a message that starts with `/` is no longer written to the database. `/dashboard` used to replace the stored value and the bot replied `更新成功`. That input is now refused. The bot says it was not accepted and asks for another value, or `/exit`. `/exit` still cancels. A normal value such as `孤独摇滚` still saves.
+
 ### Dependency security patches
 
 `moment` is 2.31.0, `axios` is 1.22.0, and `mongoose` is 8.24.15. The direct `mongodb` driver is 6.22.0. Mongoose 8 still depends on `mongodb@~6.20.0`, so a pnpm override also pins that driver copy to 6.22.0. The existing picomatch overrides stay in the lockfile, and `pnpm install --frozen-lockfile` succeeds.
@@ -17,6 +21,10 @@ A row saved before sequel offsets were stored still had `eps: 1` and empty alias
 ### Catch-up for shows already in the library
 
 Seasonal provision still skips a show that is already stored, and it still creates no second topic. An airing skipped show whose `current_episode` is 0 is backfilled on the same ordered discovery and send path. A show already past episode 0 is left alone. Completed titles such as 无职, 黄泉, 主播, and 尖帽子 are not reopened. The catch-up list is the current season heat chart, not the whole library. A dry run does not backfill.
+
+### Episode pushes use the database thread
+
+The anime-to-topic map is loaded at startup and `ensure` does not replace a threadID that is already in memory. After a manual edit, a database import, or a recreated topic, the next push still used the old thread and Telegram returned `message thread not found`. Discovery already reads `threadID` from the database for that anime. The send path now posts to that planned thread. An unchanged threadID still goes to the same topic. Matching, contiguous episode order, and completed titles are unchanged.
 
 ## Day 2 — 2026-12-18
 
