@@ -2,6 +2,14 @@
 
 ## Day 3 — 2026-12-19
 
+### Private Bangumi bind lists this season
+
+In a private chat, `/bind` accepts a Bangumi personal access token from `https://next.bgm.tv/demo/access-token`. The bot checks `GET /v0/me`, then reads that user's anime wish and doing collections, including private ones. It replies with the current-season titles afanime already tracks, and names the current-season wish or doing titles that are not tracked yet. `/subs` shows the same list again. `/unbind` deletes the stored token, and `/subs` then asks the user to bind.
+
+The token is stored on a `BangumiBinding` row keyed by Telegram user id, with the private chat id, Bangumi user id, and username kept for a later delivery change. The token field is `select: false`. Replies, logs, and error text never include it. The bot deletes the token message in private chat. An invalid or expired token is rejected and not stored. `/bind`, `/subs`, and `/unbind` refuse group chats. A token pasted in a group is not stored.
+
+Group episode push, matching, contiguous planning, and `status=2` rows are unchanged. Daily private delivery is not in this change.
+
 ### Failed admin notices stay in the log
 
 A push or fetch failure still tries to tell the admin group. `sendServerMessageAsync` started that Telegram send and dropped the promise unless the caller asked for it. A rejected notice then became an unhandled rejection and the process exited with code 1. The discarded send is now caught and written to the log. The process stays up.

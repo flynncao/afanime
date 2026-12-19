@@ -1,0 +1,92 @@
+import type { BangumiUserApi } from './bangumi.js'
+import { BangumiAuthError } from './bangumi.js'
+import type { BindingStore, StoredBangumiBinding } from './binding.js'
+import { formatSubscriptionList, matchSeasonSubscriptions } from './match.js'
+import type { CollectionAnime, TrackedAnimeRef } from './match.js'
+import { normalizeAccessToken, redactSecret, safeErrorText } from './token.js'
+
+export const PRIVATE_CHAT_ONLY = '请在与机器人的私聊中绑定 Bangumi。群聊里发送的令牌不会被保存。'
+export const ASK_BIND = '还没有绑定 Bangumi。请私聊发送 /bind ，再发送 Access Token。创建地址：https://next.bgm.tv/demo/access-token'
+export const ASK_TOKEN = '请发送 Bangumi Access Token。创建地址：https://next.bgm.tv/demo/access-token 。发送 /exit 取消。'
+export const INVALID_TOKEN = 'Bangumi 访问令牌无效或已过期，没有保存。请重新创建后再 /bind。'
+export const BIND_CANCELLED = '已取消绑定。'
+export const UNBOUND = '已解除 Bangumi 绑定，保存的令牌已删除。'
+export const NOT_BOUND = '当前没有绑定 Bangumi。'
+export const TOKEN_EXPIRED = '保存的 Bangumi 访问令牌无效或已过期。请重新 /bind。'
+
+export type { BindingStore }
+
+export interface SubscribeDeps {
+  now?: Date
+  store: BindingStore
+  bangumi: BangumiUserApi
+  tracked: () => Promise<TrackedAnimeRef[]>
+}
+
+export interface ChatActor {
+  chatType: string | undefined
+  telegramUserId: number | undefined
+  telegramChatId: number | undefined
+}
+
+function isPrivate(actor: ChatActor): boolean {
+  return actor.chatType === 'private' && Number.isInteger(actor.telegramUserId) && Number.isInteger(actor.telegramChatId)
+}
+
+async function loadMatch(deps: SubscribeDeps, binding: StoredBangumiBinding) {
+  const collections: CollectionAnime[] = await deps.bangumi.collections(binding.accessToken, binding.bangumiUsername)
+  const tracked = await deps.tracked()
+  return matchSeasonSubscriptions(collections, tracked, deps.now ?? new Date())
+}
+
+export async function bindBangumi(deps: SubscribeDeps, actor: ChatActor, rawToken: string): Promise<string> {
+  if (!isPrivate(actor))
+    return PRIVATE_CHAT_ONLY
+  const token = normalizeAccessToken(rawToken)
+  if (!token)
+    return ASK_TOKEN
+  try {
+    const me = await deps.bangumi.me(token)
+    const collections = await deps.bangumi.collections(token, me.username)
+    const binding: StoredBangumiBinding = {
+      telegramUserId: actor.telegramUserId!,
+      telegramChatId: actor.telegramChatId!,
+      bangumiUserId: me.id,
+      bangumiUsername: me.username,
+      accessToken: token,
+      boundAt: deps.now ?? new Date(),
+    }
+    const match = matchSeasonSubscriptions(collections, await deps.tracked(), deps.now ?? new Date())
+    await deps.store.save(binding)
+    return redactSecret(formatSubscriptionList(match, me.username), token)
+  }
+  catch (error) {
+    if (error instanceof BangumiAuthError)
+      return INVALID_TOKEN
+    return redactSecret(`绑定失败：${safeErrorText(error, token)}`, token)
+  }
+}
+
+export async function listSubscriptions(deps: SubscribeDeps, actor: ChatActor): Promise<string> {
+  if (!isPrivate(actor))
+    return PRIVATE_CHAT_ONLY
+  const binding = await deps.store.get(actor.telegramUserId!)
+  if (!binding)
+    return ASK_BIND
+  try {
+    const match = await loadMatch(deps, binding)
+    return redactSecret(formatSubscriptionList(match, binding.bangumiUsername), binding.accessToken)
+  }
+  catch (error) {
+    if (error instanceof BangumiAuthError)
+      return TOKEN_EXPIRED
+    return redactSecret(`读取订阅失败：${safeErrorText(error, binding.accessToken)}`, binding.accessToken)
+  }
+}
+
+export async function unbindBangumi(deps: SubscribeDeps, actor: ChatActor): Promise<string> {
+  if (!isPrivate(actor))
+    return PRIVATE_CHAT_ONLY
+  const removed = await deps.store.remove(actor.telegramUserId!)
+  return removed ? UNBOUND : NOT_BOUND
+}

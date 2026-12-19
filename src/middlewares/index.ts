@@ -11,6 +11,7 @@ function initial(): SessionData {
     activeAnimeCount: 0,
     animes: [],
     message: '',
+    awaitingBangumiToken: false,
   }
 }
 export default function registerCriticalMiddlewares() {

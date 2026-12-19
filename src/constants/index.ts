@@ -16,6 +16,9 @@ export const commandList: Command[] = [
   { command: 'getid', description: '获取当前频道ID，请先打开群组的频道并且创建频道！' },
   { command: 'schedule', description: '显示本周动画放送时间表' },
   { command: 'cron', description: '通过cron表达式设定定时任务的频率' },
+  { command: 'bind', description: '私聊绑定 Bangumi Access Token，并列出本季订阅' },
+  { command: 'subs', description: '私聊查看本季 Bangumi 订阅' },
+  { command: 'unbind', description: '解除 Bangumi 绑定并删除保存的令牌' },
 ]
 
 export const welcomeMessages: string[] = [

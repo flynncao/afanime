@@ -1,0 +1,112 @@
+import type { Bot } from 'grammy'
+import {
+  ASK_TOKEN,
+  BIND_CANCELLED,
+  PRIVATE_CHAT_ONLY,
+  bindBangumi,
+  listSubscriptions,
+  unbindBangumi,
+} from './service.js'
+import type { ChatActor, SubscribeDeps } from './service.js'
+import { looksLikeAccessToken, normalizeAccessToken, redactSecret } from './token.js'
+import type { AnimeContext } from '#root/types/index.js'
+import Logger from '#root/utils/logger.js'
+
+function actorFrom(ctx: AnimeContext): ChatActor {
+  return {
+    chatType: ctx.chat?.type,
+    telegramUserId: ctx.from?.id,
+    telegramChatId: ctx.chat?.id,
+  }
+}
+
+async function tryDeleteMessage(ctx: AnimeContext): Promise<boolean> {
+  try {
+    await ctx.deleteMessage()
+    return true
+  }
+  catch {
+    return false
+  }
+}
+
+function deletionNote(deleted: boolean): string {
+  return deleted ? '' : '\n请删除刚才包含令牌的消息。'
+}
+
+async function replySafe(ctx: AnimeContext, text: string, secret?: string) {
+  await ctx.reply(redactSecret(text, secret))
+}
+
+async function finishBind(ctx: AnimeContext, deps: SubscribeDeps, rawToken: string) {
+  const token = normalizeAccessToken(rawToken)
+  const deleted = token ? await tryDeleteMessage(ctx) : true
+  const reply = await bindBangumi(deps, actorFrom(ctx), token)
+  await replySafe(ctx, `${reply}${token ? deletionNote(deleted) : ''}`, token)
+}
+
+export function registerSubscribeCommands(bot: Bot<AnimeContext>, deps: SubscribeDeps) {
+  bot.command('bind', async (ctx) => {
+    ctx.session.awaitingBangumiToken = false
+    if (ctx.chat?.type !== 'private') {
+      const arg = normalizeAccessToken(String(ctx.match ?? ''))
+      if (arg)
+        await tryDeleteMessage(ctx)
+      await replySafe(ctx, PRIVATE_CHAT_ONLY, arg)
+      return
+    }
+    const arg = normalizeAccessToken(String(ctx.match ?? ''))
+    if (!arg) {
+      ctx.session.awaitingBangumiToken = true
+      await ctx.reply(ASK_TOKEN)
+      return
+    }
+    await finishBind(ctx, deps, arg)
+  })
+
+  bot.command('subs', async (ctx) => {
+    ctx.session.awaitingBangumiToken = false
+    const reply = await listSubscriptions(deps, actorFrom(ctx))
+    await ctx.reply(reply)
+  })
+
+  bot.command('unbind', async (ctx) => {
+    ctx.session.awaitingBangumiToken = false
+    const reply = await unbindBangumi(deps, actorFrom(ctx))
+    await ctx.reply(reply)
+  })
+
+  bot.on('message:text', async (ctx, next) => {
+    const text = ctx.message.text
+    if (ctx.chat?.type !== 'private') {
+      if (looksLikeAccessToken(text)) {
+        try {
+          await deps.bangumi.me(normalizeAccessToken(text))
+          await tryDeleteMessage(ctx)
+          await replySafe(ctx, PRIVATE_CHAT_ONLY, normalizeAccessToken(text))
+        }
+        catch {
+        }
+      }
+      await next()
+      return
+    }
+    if (!ctx.session.awaitingBangumiToken) {
+      await next()
+      return
+    }
+    if (text === '/exit') {
+      ctx.session.awaitingBangumiToken = false
+      await ctx.reply(BIND_CANCELLED)
+      return
+    }
+    if (text.startsWith('/')) {
+      await next()
+      return
+    }
+    ctx.session.awaitingBangumiToken = false
+    await finishBind(ctx, deps, text)
+  })
+
+  Logger.logSuccess('Subscribe commands registered')
+}
