@@ -121,7 +121,5 @@ function matchConstraints(phantom: string, titles: string[]): string[] {
 }
 
 export function normalizedAnimeTitle(inputString: string): string {
-  // The hyphen is at the end so it is literal. Between two characters it was a range that deleted CJK.
-  const reg = /[\s【】!！・「」.。（）/\\［］『』×☆★♪-]/g
-  return inputString.replace(reg, '')
+  return inputString.replace(/[\s\p{P}\p{S}]/gu, '')
 }
