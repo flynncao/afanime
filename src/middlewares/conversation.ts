@@ -1,5 +1,6 @@
 import { createConversation } from '@grammyjs/conversations'
 import { readSingleAnime, updateSingleAnimeQuick } from '../models/Anime.js'
+import { collectMenuTextInput } from './conversation-input.js'
 import type { AnimeContext, AnimeConversation } from '#root/types/index.js'
 import store from '#root/databases/store.js'
 import Logger from '#root/utils/logger.js'
@@ -8,7 +9,6 @@ import { updateAnimeMetaAndEpisodes } from '#root/modules/anime/index.js'
 import type { AniConversationContext } from '#root/classes/grammy/CustomConversation.js'
 import { AniConversationBuilder } from '#root/classes/grammy/CustomConversation.js'
 import { updateMultipleCronQuick } from '#root/models/Cron.js'
-import { classifyConversationText, collectMenuTextInput } from './conversation-input.js'
 /**
  * CONVERSATIONS
  */
@@ -83,7 +83,7 @@ async function updateCurrentEpisodeConversation(conversation: AnimeConversation,
   })
 }
 
-async function createNewConversation(conversation: AnimeConversation, ctx: AnimeContext) {
+export async function createNewConversation(conversation: AnimeConversation, ctx: AnimeContext) {
   await ctx.reply('嗨！请输入BangumiID，群话题ID，使用逗号隔开就好哦！ 输入/exit退出新增')
   const typedInfo = await conversation.waitFor(':text')
   let info = typedInfo.update.message?.text?.split(',')
@@ -99,31 +99,23 @@ async function createNewConversation(conversation: AnimeConversation, ctx: Anime
   const id = Number(info[0])
   const threadID = Number(info[1])
   const name_cn = ' '
-  await ctx.reply('现在输入动画仓库的查询串,输入1表示使用默认中文名搜索，你可以稍后使用dashboard命令进入子菜单并中修改这个查询串，具体来源：[Real Search](https://search.acgn.es/)：', {
-    parse_mode: 'MarkdownV2',
-    disable_web_page_preview: true,
+  const queryInput = await collectMenuTextInput({
+    prompt: async () => {
+      await ctx.reply('现在输入动画仓库的查询串,输入1表示使用默认中文名搜索，你可以稍后使用dashboard命令进入子菜单并中修改这个查询串，具体来源：[Real Search](https://search.acgn.es/)：', {
+        parse_mode: 'MarkdownV2',
+        disable_web_page_preview: true,
+      })
+    },
+    waitForText: async () => {
+      const typedInfo2 = await conversation.waitFor(':text')
+      return typedInfo2.update.message?.text
+    },
+    reply: message => ctx.reply(message),
   })
-  const typedInfo2 = await conversation.waitFor(':text')
-  let query = typedInfo2.update.message?.text
-  while (!query && query === undefined) {
-    if (query === '/exit')
-      return ctx.reply('退出成功')
-    await ctx.reply('输入有误，请重新输入')
-    const typedInfo2 = await conversation.waitFor(':text')
-    query = typedInfo2.update.message?.text
-    if (query)
-      break
-  }
-  while (classifyConversationText(query).kind === 'rejected-command') {
-    await ctx.reply('未接受该输入。请重新输入，或输入/exit退出')
-    const retry = await conversation.waitFor(':text')
-    query = retry.update.message?.text
-    if (query === '/exit')
-      return ctx.reply('退出成功')
-  }
+  if (queryInput === null)
+    return
   conversation.external(async () => {
-    if (!query)
-      query = ''
+    const query = queryInput
     await createNewAnime({ id, threadID, name_cn, query }).then(async (res) => {
       Logger.logSuccess(`创建成功: ${res} `)
       store.AT.insertOne(id, threadID, name_cn)

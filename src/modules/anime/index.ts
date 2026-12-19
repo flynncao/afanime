@@ -46,11 +46,15 @@ export async function updateAnimeMetaAndEpisodes(animeID: number, successMessage
 // MENU ACTION1: Update Subject and Episode info from bangumi
 export async function fetchAndUpdateAnimeMetaInfo(animeID: number): Promise<string> {
   return new Promise((resolve) => {
-    const title = store.AT!.getThreadIDAndTitleFromID(animeID).title
-    updateAnimeMetaAndEpisodes(animeID, '更新动画元信息及剧集成功').then((res) => {
-      resolve(`success#更新「${title}」元信息成功`)
+    readSingleAnime(animeID).then((anime) => {
+      const title = anime?.name_cn || ''
+      updateAnimeMetaAndEpisodes(animeID, '更新动画元信息及剧集成功').then((res) => {
+        resolve(`success#更新「${title}」元信息成功`)
+      }).catch(() => {
+        resolve(`error#更新「${title}」元信息失败`)
+      })
     }).catch(() => {
-      resolve(`error#更新「${title}」元信息失败`)
+      resolve(`error#更新「${animeID}」元信息失败`)
     })
   })
 }

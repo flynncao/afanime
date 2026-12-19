@@ -4,7 +4,7 @@ import BotLogger from '#root/bot/logger.js'
 import type { AnimeContext } from '#root/types/index.js'
 import Logger from '#root/utils/logger.js'
 import store from '#root/databases/store.js'
-import { updateSingleAnimeQuick } from '#root/models/Anime.js'
+import { readSingleAnime, updateSingleAnimeQuick } from '#root/models/Anime.js'
 
 export const AcronymMap = {
   UAEI: 'fetchAndUpdateAnimeEpisodesInfo',
@@ -14,6 +14,11 @@ async function messenger(msg: string, otherConfig: { message_thread_id?: number,
   await BotLogger.sendServerMessageAsync(msg, otherConfig, true)
 }
 
+async function titleFromDatabase(animeID: number): Promise<string> {
+  const anime = await readSingleAnime(animeID)
+  return anime?.name_cn || ''
+}
+
 const handlers: {
   [key: string]: {
     [key: string]: (animeID: number, ctx?: AnimeContext) => any
@@ -21,8 +26,7 @@ const handlers: {
 } = {
   UAEI: {
     'no-need-update': async (animeID: number, ctx?: AnimeContext) => {
-      const animeObject = store.AT.getThreadIDAndTitleFromID(animeID)
-      const msg = `「${animeObject.title}」无需更新！`
+      const msg = `「${await titleFromDatabase(animeID)}」无需更新！`
       if (ctx) {
         await ctx.reply(msg)
       }
@@ -40,8 +44,7 @@ const handlers: {
     'update-available': async (animeID: number, ctx?: AnimeContext) => {
       const list = store.pushCenter.list
       const pending = store.pushCenter.pending
-      const animeObject = store.AT.getThreadIDAndTitleFromID(animeID)
-      const animeTitle = animeObject.title
+      const animeTitle = await titleFromDatabase(animeID)
       const threadID = store.pushCenter.threadID
       if (!pending || list.length === 0) {
         const msg = `「${animeTitle}」无需更新！`

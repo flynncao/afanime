@@ -47,10 +47,11 @@ function resetPushState() {
   store.pushCenter.threadID = null
 }
 
-async function pushFromDatabase(row: ReturnType<typeof anime>, mappedThreadID: number) {
+async function pushFromDatabase(row: ReturnType<typeof anime>, mappedThreadID: number, mappedTitle = row.name_cn) {
   resetPushState()
-  store.AT.insertOne(row.id, mappedThreadID, row.name_cn)
+  store.AT.insertOne(row.id, mappedThreadID, mappedTitle)
   const sent: number[] = []
+  const notices: string[] = []
   store.bot = {
     api: {
       sendMessage: async (_chat: string, text: string, other: { message_thread_id?: number } = {}) => {
@@ -60,8 +61,15 @@ async function pushFromDatabase(row: ReturnType<typeof anime>, mappedThreadID: n
       },
     },
   } as typeof store.bot
+  const ctx = {
+    reply: async (message: string) => {
+      notices.push(message)
+    },
+  }
   const originalUpdate = AnimeModel.updateOne.bind(AnimeModel)
+  const originalFindOne = AnimeModel.findOne.bind(AnimeModel)
   AnimeModel.updateOne = (async () => ({ acknowledged: true })) as typeof AnimeModel.updateOne
+  AnimeModel.findOne = (async () => row) as typeof AnimeModel.findOne
   try {
     const action = await loadAndPlan(row.id, {
       read: async () => row as never,
@@ -85,20 +93,27 @@ async function pushFromDatabase(row: ReturnType<typeof anime>, mappedThreadID: n
       },
     })
     assert.equal(action, `UAEI#update-available#${row.id}`)
-    await handleAnimeResolve(action)
-    return sent
+    await handleAnimeResolve(action, ctx as never)
+    return { sent, notices }
   }
   finally {
     AnimeModel.updateOne = originalUpdate
+    AnimeModel.findOne = originalFindOne
   }
 }
 
 it('a threadID changed in the database is used on the next push', async () => {
-  const sent = await pushFromDatabase(anime({ threadID: 99 }), 9)
+  const { sent } = await pushFromDatabase(anime({ threadID: 99 }), 9)
   assert.deepEqual(sent, [99])
 })
 
 it('an unchanged threadID still receives the next push', async () => {
-  const sent = await pushFromDatabase(anime({ threadID: 9 }), 9)
+  const { sent } = await pushFromDatabase(anime({ threadID: 9 }), 9)
   assert.deepEqual(sent, [9])
+})
+
+it('the push notice uses the title stored in the database', async () => {
+  const row = anime({ threadID: 99, name_cn: '无职转生 第三季 ～到了异世界就拿出真本事～' })
+  const { notices } = await pushFromDatabase(row, 9, '旧标题')
+  assert.deepEqual(notices, ['「无职转生 第三季 ～到了异世界就拿出真本事～」推送中！'])
 })

@@ -177,6 +177,39 @@ it('cursor already at the latest episode does not build a push list', () => {
   assert.deepEqual(plan.list, [])
 })
 
+it('an incomplete later page does not move current_episode past a hole', async () => {
+  const name = '无职转生 第三季 ～到了异世界就拿出真本事～'
+  const row = anime({ current_episode: 0, name_cn: name, query: name })
+  const searched: number[] = []
+  const saved: number[][] = []
+  const result = await loadAndPlan(row.id, {
+    read: async () => row,
+    blacklist: [],
+    search: async (_word, page) => {
+      searched.push(page)
+      if (page === 0) {
+        return { data: Array.from({ length: NEP_PAGE_SIZE }, () => ({ text: 'not this show 01', link: 'https://t.me/x/1', date: 1 })) }
+      }
+      return {
+        data: [{
+          text: `${name} - 13`,
+          link: 'https://t.me/AnimeNep/13',
+          date: 300,
+        }],
+      }
+    },
+  }, {
+    setPlan(plan) {
+      saved.push(plan.list.map((item: { pushEpisodeNum: number }) => item.pushEpisodeNum))
+    },
+    clearPlan() {},
+  })
+  assert.deepEqual(searched, [0, 1])
+  assert.equal(result, 'UAEI#no-need-update#501963')
+  assert.deepEqual(saved, [])
+  assert.equal(row.current_episode, 0)
+})
+
 it('discovery reads a later page and settles a fetch error', async () => {
   const row = anime()
   const searched: number[] = []
