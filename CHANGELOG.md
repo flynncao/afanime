@@ -2,6 +2,12 @@
 
 ## Day 3 — 2026-12-19
 
+### Dependency security patches
+
+`moment` is 2.31.0, `axios` is 1.22.0, and `mongoose` is 8.24.15. The direct `mongodb` driver is 6.22.0. Mongoose 8 still depends on `mongodb@~6.20.0`, so a pnpm override also pins that driver copy to 6.22.0. The existing picomatch overrides stay in the lockfile, and `pnpm install --frozen-lockfile` succeeds.
+
+MongoDB Node driver 7 is not used. Nothing in this repo imports `mongodb` directly, mongoose 8 does not move onto the 7.x driver, and mongoose 9 is a major bump. Driver 6.22.0 patches the `timeoutMS` pool bug. The SRV redirect and OIDC token advisories have no 6.x release. This app connects with `mongodb://` and does not set `timeoutMS` or OIDC callbacks.
+
 ### Stored sequels keep the Bangumi start
 
 A row saved before sequel offsets were stored still had `eps: 1` and empty aliases. Planning `药屋少女的呢喃 第三季` from that row returned episodes 1-12, the previous season. Before planning or pushing, an airing row now takes `eps` and aliases from Bangumi. If the title is a sequel and Bangumi has no episode `sort`, the push is refused. It does not fall back to episode 1. Completed rows stay untouched.
