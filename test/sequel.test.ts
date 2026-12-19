@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { it } from 'node:test'
 import { loadAndPlan } from '../src/modules/anime/discover.ts'
 import { planEpisodePush } from '../src/modules/anime/plan.ts'
+import { applyBangumiSeasonMeta } from '../src/modules/anime/season.ts'
 import { titlesMatch } from '../src/utils/string.ts'
 import { STATUS } from '../src/types/index.ts'
 
@@ -189,7 +190,7 @@ it('Bangumi aliases let 黑暗召唤师 match later filenames through episode 11
     blacklist: [],
     refresh: async anime => ({
       ...anime,
-      aliases: ['Dark Summoner to Dekiteiru', "I'm Dating a Dark Summoner!"],
+      aliases: ['Dark Summoner to Dekiteiru', 'I\'m Dating a Dark Summoner!'],
     }),
   }, {
     setPlan(plan) {
@@ -218,6 +219,31 @@ it('愚者之夜 stays unmatched after Bangumi aliases are applied', async () =>
   })
   assert.equal(result, 'UAEI#no-need-update#661692')
   assert.deepEqual(planned, [])
+})
+
+it('Bangumi sort and aliases replace a stale stored sequel start', async () => {
+  const stored = row({ id: 568244, name: '药屋少女的呢喃 第三季', eps: 1, total: 12 })
+  const next = applyBangumiSeasonMeta(stored, {
+    id: 568244,
+    name: 'Kusuriya',
+    name_cn: '药屋少女的呢喃 第三季',
+    infobox: [{ key: '别名', value: [{ v: 'The Apothecary Diaries Season 3' }] }],
+    episodes: [
+      { id: 1, name: 'a', name_cn: '', sort: 49 },
+      { id: 2, name: 'b', name_cn: '', sort: 50 },
+    ],
+  })
+  assert.equal(next.eps, 49)
+  assert.deepEqual(next.aliases, ['The Apothecary Diaries Season 3'])
+  assert.throws(
+    () => applyBangumiSeasonMeta(stored, {
+      id: 568244,
+      name: 'Kusuriya',
+      name_cn: '药屋少女的呢喃 第三季',
+      episodes: [{ id: 1, name: 'a', name_cn: '' }],
+    }),
+    /sequel start unknown/,
+  )
 })
 
 it('an unknown sequel start refuses to plan instead of falling back to episode 1', async () => {

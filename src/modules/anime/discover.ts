@@ -9,6 +9,7 @@ export interface DiscoveryIO {
   read: (animeID: number) => Promise<IAnime | null>
   search: (word: string, page: number) => Promise<{ data?: NEPHit[] } | null | undefined>
   blacklist: string[]
+  refresh?: (anime: IAnime) => Promise<IAnime>
 }
 
 export interface PushSink {
@@ -17,7 +18,8 @@ export interface PushSink {
 }
 
 export async function loadAndPlan(animeID: number, io: DiscoveryIO, sink: PushSink): Promise<string> {
-  const anime = await io.read(animeID)
+  const stored = await io.read(animeID)
+  const anime = stored && io.refresh ? await io.refresh(stored) : stored
   if (!anime?.episodes || anime.episodes.length === 0)
     throw new Error('本地数据库中没有剧集信息，请查询番剧是否开通，或者使用菜单中的【拉取Bangumi剧集信息】功能')
   if (!(anime.query && anime.threadID && anime.current_episode >= 0 && anime.name_cn && anime.eps))

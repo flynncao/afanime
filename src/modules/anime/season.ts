@@ -1,5 +1,6 @@
 import { STATUS } from '#root/types/index.js'
-import { titleKey } from '#root/utils/string.js'
+import type { IAnime } from '#root/types/index.js'
+import { titleKey, trailingSeason } from '#root/utils/string.js'
 
 export const DEFAULT_SEASON_LIMIT = 10
 export const MAX_SEASON_LIMIT = 30
@@ -22,6 +23,8 @@ export interface TrackedAnime {
   id: number
   status: number
   name_cn?: string
+  current_episode?: number
+  threadID?: number
 }
 
 export interface LoadedSeasonAnime {
@@ -172,6 +175,34 @@ function wholeSort(value: unknown): number | null {
   return sort
 }
 
+export function firstEpisodeSort(episodes: LoadedSeasonAnime['episodes']): number | null {
+  const sorts = (episodes ?? []).map(episode => wholeSort(episode.sort)).filter((sort): sort is number => sort !== null)
+  if (sorts.length === 0)
+    return null
+  return Math.min(...sorts)
+}
+
+export function looksLikeSequel(anime: { name_cn?: string, name_phantom?: string, name?: string, eps?: number }): boolean {
+  return Boolean(
+    trailingSeason(anime.name_cn || '')
+    || trailingSeason(anime.name_phantom || '')
+    || trailingSeason(anime.name || '')
+    || (anime.eps ?? 1) > 1,
+  )
+}
+
+export function applyBangumiSeasonMeta(anime: IAnime, loaded: LoadedSeasonAnime): { eps: number, aliases: string[] } {
+  const primary = (loaded.name_cn || anime.name_cn || '').trim()
+  const aliases = aliasesFromInfobox(loaded.infobox, primary)
+  const start = firstEpisodeSort(loaded.episodes)
+  if (start === null) {
+    if (looksLikeSequel(anime) || looksLikeSequel(loaded))
+      throw new Error('sequel start unknown')
+    return { eps: anime.eps ?? 1, aliases }
+  }
+  return { eps: start, aliases }
+}
+
 function orderedEpisodes(episodes: LoadedSeasonAnime['episodes']): { episodes: NonNullable<LoadedSeasonAnime['episodes']>, eps: number } {
   const source = episodes ?? []
   const ranked = source.map((episode, index) => ({ episode, index, sort: wholeSort(episode.sort) }))
@@ -299,6 +330,7 @@ export async function provisionSeasonal(deps: ProvisionDeps): Promise<ProvisionR
   }
   const top = await deps.top(limit, season)
   const known = new Map((await deps.tracked()).map(row => [row.id, row]))
+  const catchUp: { id: number, name_cn: string, threadID: number }[] = []
   for (const item of top) {
     const existing = known.get(item.id)
     if (existing) {
@@ -307,6 +339,18 @@ export async function provisionSeasonal(deps: ProvisionDeps): Promise<ProvisionR
         name_cn: existing.name_cn || item.name_cn,
         status: existing.status,
       })
+      if (
+        !deps.dryRun
+        && existing.status !== STATUS.COMPLETED
+        && existing.current_episode === 0
+        && existing.threadID
+      ) {
+        catchUp.push({
+          id: existing.id,
+          name_cn: existing.name_cn || item.name_cn,
+          threadID: existing.threadID,
+        })
+      }
       continue
     }
     if (deps.dryRun) {
@@ -335,8 +379,9 @@ export async function provisionSeasonal(deps: ProvisionDeps): Promise<ProvisionR
       report.failed.push({ id: item.id, name_cn: item.name_cn, error: errorMessage })
     }
   }
-  if (!deps.dryRun && report.added.length > 0 && deps.backfill)
-    await deps.backfill(report.added)
+  const pending = [...report.added, ...catchUp]
+  if (!deps.dryRun && pending.length > 0 && deps.backfill)
+    await deps.backfill(pending)
   return report
 }
 

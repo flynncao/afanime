@@ -1,5 +1,6 @@
 import { fetchBangumiSubjectInfoFromID } from '../bangumi/index.js'
 import { loadAndPlan } from './discover.js'
+import { refreshStoredSeasonMeta } from './refresh.js'
 import { settleDiscovery } from './settle.js'
 import { AnimeModel, readSingleAnime } from '#root/models/Anime.js'
 import type { IAnime } from '#root/types/index.js'
@@ -60,6 +61,7 @@ export async function fetchAndUpdateAnimeEpisodesInfo(animeID: number): Promise<
     read: readSingleAnime,
     search: (word, page) => useFetchNEP(word, page),
     blacklist: config.translatorBlacklist ?? [],
+    refresh: refreshStoredSeasonMeta,
   }, {
     setPlan(plan) {
       store.pushCenter.list = plan.list

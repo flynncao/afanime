@@ -1,8 +1,9 @@
-import { useFetchBangumiEpisodesInfo, useFetchBangumiSubjectInfo, useSearchBangumiSubjects } from '#root/api/bangumi.js'
+import { useSearchBangumiSubjects } from '#root/api/bangumi.js'
 import store from '#root/databases/store.js'
 import { AnimeModel, readAnimes } from '#root/models/Anime.js'
 import { config } from '#root/config/index.js'
 import { handleAnimeResolve } from '#root/modules/anime/event.js'
+import { loadSeasonAnime } from '#root/modules/anime/refresh.js'
 import { executeAnimeEpisodeInfoTaskInOrder } from '#root/modules/anime/task.js'
 import { updateEachAnime } from '#root/modules/crons/update-loop.js'
 import {
@@ -12,42 +13,10 @@ import {
   seasonSearchBody,
   subjectsFromSearch,
 } from '#root/modules/anime/season.js'
-import type { LoadedSeasonAnime, ProvisionDeps } from '#root/modules/anime/season.js'
+import type { ProvisionDeps } from '#root/modules/anime/season.js'
 import Logger from '#root/utils/logger.js'
 
 export { formatProvisionReport }
-
-async function loadSeasonAnime(id: number): Promise<LoadedSeasonAnime> {
-  const subject = await useFetchBangumiSubjectInfo(id)
-  let episodes: { id: number, name: string, name_cn: string, sort?: number }[] = []
-  try {
-    const result = await useFetchBangumiEpisodesInfo(id)
-    if (Array.isArray(result)) {
-      episodes = result.map(episode => ({
-        id: episode.id,
-        name: episode.name,
-        name_cn: episode.name_cn,
-        sort: episode.sort,
-      }))
-    }
-  }
-  catch {
-    episodes = []
-  }
-  return {
-    id: subject.id,
-    name: subject.name,
-    name_cn: subject.name_cn,
-    date: subject.date,
-    episodeCount: subject.eps,
-    totalEpisodes: subject.total_episodes,
-    summary: subject.summary,
-    platform: subject.platform,
-    episodes,
-    infobox: subject.infobox,
-    images: subject.images,
-  }
-}
 
 async function backfillAdded(added: { id: number, name_cn: string, threadID: number }[]) {
   await updateEachAnime(added, async (anime) => {
@@ -73,7 +42,13 @@ export async function runSeasonalProvision(options: { dryRun?: boolean, limit?: 
     },
     async tracked() {
       const rows = await readAnimes()
-      return rows.map(row => ({ id: row.id, status: row.status, name_cn: row.name_cn }))
+      return rows.map(row => ({
+        id: row.id,
+        status: row.status,
+        name_cn: row.name_cn,
+        current_episode: row.current_episode,
+        threadID: row.threadID,
+      }))
     },
     async createTopic(title) {
       if (!store.bot)
