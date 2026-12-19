@@ -2,6 +2,10 @@
 
 ## Day 3 — 2026-12-19
 
+### Title match ignores punctuation
+
+A match pattern without punctuation, such as `莉可麗絲 友誼是時間的竊賊`, did not match a filename that still contained a colon, such as `莉可麗絲：友誼是時間的竊賊`. Title comparison now drops punctuation and symbols on both sides, so that pattern matches, and the same pattern still matches when it keeps the colon. `与游戏中心的少女异文化交流的故事 - S01E02` still matches and reads episode 2. `遊樂場少女的異文化交流 (EP 01)` still matches and reads episode 1. `愚者之夜` still does not match `沦落者之夜`. A missing episode still ends the plan. Completed titles stay completed.
+
 ### Stored sequels keep the Bangumi start
 
 A row saved before sequel offsets were stored still had `eps: 1` and empty aliases. Planning `药屋少女的呢喃 第三季` from that row returned episodes 1-12, the previous season. Before planning or pushing, an airing row now takes `eps` and aliases from Bangumi. If the title is a sequel and Bangumi has no episode `sort`, the push is refused. It does not fall back to episode 1. Completed rows stay untouched.
