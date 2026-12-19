@@ -14,6 +14,12 @@ After the Bangumi id and topic id, `/create` asks for the RealSearch query. Typi
 
 Discovery already reads up to 6 pages of 24 hits and stops at a short page. Planning still stops at the first missing episode, and `current_episode` moves only after Telegram accepts a send. A later page that only has episode 13, with episode 1 missing, leaves `current_episode` at 0.
 
+### Alias matches keep the match string constraints
+
+A stored Bangumi alias used to count as a full replacement for the match string. For `我的可爱对黑岩目高不管用`, the alias `Kuroiwa Medaka ni Watashi no Kawaii ga Tsuujinai` matched an NC-Raws episode 07 file that the match string `heibaiSub  Kuroiwa Medaka ni Watashi no Kawaii ga Tsuujinai  | WebRip | AVC-8bit 1080P AAC | CHT&JPN` excluded. The topic then received that file.
+
+An alias can still match a file by title. The subgroup, source, and language pieces of the match string still have to be present. `黑暗召唤师在地下恋爱中` still matches `與暗黑召喚師秘密戀愛中`. `愚者之夜` still does not match `沦落者之夜`. Episode pushes still stop at the first missing episode. Completed titles stay completed.
+
 ### Title match ignores punctuation
 
 A match pattern without punctuation, such as `莉可麗絲 友誼是時間的竊賊`, did not match a filename that still contained a colon, such as `莉可麗絲：友誼是時間的竊賊`. Title comparison now drops punctuation and symbols on both sides, so that pattern matches, and the same pattern still matches when it keeps the colon. `与游戏中心的少女异文化交流的故事 - S01E02` still matches and reads episode 2. `遊樂場少女的異文化交流 (EP 01)` still matches and reads episode 1. `愚者之夜` still does not match `沦落者之夜`. A missing episode still ends the plan. Completed titles stay completed.
