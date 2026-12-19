@@ -11,6 +11,8 @@ import registerCriticalMiddlewares from '#root/middlewares/index.js'
 import { initCrons } from '#root/modules/crons/index.js'
 import { registerSubscribeCommands } from '#root/modules/subscribe/commands.js'
 import { productionSubscribeDeps } from '#root/modules/subscribe/runtime.js'
+import { registerFeedbackCommands } from '#root/modules/feedback/commands.js'
+import { config } from '#root/config/index.js'
 
 export async function init() {
   const bot = db.bot
@@ -21,6 +23,7 @@ export async function init() {
   await createAllMenus()
   registerCommandHandler()
   registerSubscribeCommands(bot, productionSubscribeDeps())
+  registerFeedbackCommands(bot, { dir: config.feedbackDir })
   await bot.api.setMyCommands(commandList)
   db.clock ??= ZonedDateTime
   await db.AT.initRelations()

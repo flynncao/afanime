@@ -13,6 +13,7 @@ const values: Config = {
     uri: '',
   },
   proxyAddress: '',
+  feedbackDir: '',
 }
 export interface Config {
   botToken: string
@@ -26,6 +27,7 @@ export interface Config {
     uri: string
   }
   proxyAddress?: string
+  feedbackDir: string
 }
 
 function calculateValue() {
@@ -56,6 +58,8 @@ function calculateValue() {
   values.adminChatIDs = splitEnvValue(envs[envMapping.adminChatIDs])
   values.commandWhiteList = splitEnvValue(envs[envMapping.commandWhiteList])
   values.proxyAddress = envs[envMapping.proxyAddress] ?? values.proxyAddress
+  const feedbackDir = envs.FEEDBACK_DIR?.trim()
+  values.feedbackDir = feedbackDir || (envs.NODE_ENV === 'production' ? '/data/feedback' : 'data/feedback')
 
   // Handle realSearchAPI separately for better structure
   // Normalize URI by stripping trailing slashes to avoid double slashes when building request URLs

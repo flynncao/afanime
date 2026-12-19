@@ -118,6 +118,14 @@ environment:
   REAL_SEARCH_URI: 'https://search.acgn.es'
   TRANSLATOR_BLACK_LIST: Up to 21°C
   PROXY_ADDRESS: ''
+  FEEDBACK_DIR: /data/feedback
+```
+
+把反馈目录挂到宿主机，这样重建容器后文件还在：
+
+```yaml
+volumes:
+  - ./data/feedback:/data/feedback
 ```
 
 - 关于你或者其他管理员的chat id 如何取得的问题，有很多方法。最简单的方法：关注这个机器人https://t.me/getmyid_bot 然后输入 `/start` 命令回车就可以看到自己的**chatid**了

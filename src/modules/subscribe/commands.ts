@@ -48,6 +48,7 @@ async function finishBind(ctx: AnimeContext, deps: SubscribeDeps, rawToken: stri
 export function registerSubscribeCommands(bot: Bot<AnimeContext>, deps: SubscribeDeps) {
   bot.command('bind', async (ctx) => {
     ctx.session.awaitingBangumiToken = false
+    ctx.session.awaitingFeedback = false
     if (ctx.chat?.type !== 'private') {
       const arg = normalizeAccessToken(String(ctx.match ?? ''))
       if (arg)
@@ -66,12 +67,14 @@ export function registerSubscribeCommands(bot: Bot<AnimeContext>, deps: Subscrib
 
   bot.command('subs', async (ctx) => {
     ctx.session.awaitingBangumiToken = false
+    ctx.session.awaitingFeedback = false
     const reply = await listSubscriptions(deps, actorFrom(ctx))
     await ctx.reply(reply)
   })
 
   bot.command('unbind', async (ctx) => {
     ctx.session.awaitingBangumiToken = false
+    ctx.session.awaitingFeedback = false
     const reply = await unbindBangumi(deps, actorFrom(ctx))
     await ctx.reply(reply)
   })
