@@ -1,5 +1,17 @@
 # Changelog
 
+## Day 3 — 2026-12-19
+
+### Stored sequels keep the Bangumi start
+
+A row saved before sequel offsets were stored still had `eps: 1` and empty aliases. Planning `药屋少女的呢喃 第三季` from that row returned episodes 1-12, the previous season. Before planning or pushing, an airing row now takes `eps` and aliases from Bangumi. If the title is a sequel and Bangumi has no episode `sort`, the push is refused. It does not fall back to episode 1. Completed rows stay untouched.
+
+`药屋少女的呢喃 第三季` then plans 49-52 and stops before missing 53. `冰之城墙 第二季` plans 15-26. `黑暗召唤师在地下恋爱中` can match later alias filenames through episode 11. `愚者之夜` still matches nothing, including `沦落者之夜`.
+
+### Catch-up for shows already in the library
+
+Seasonal provision still skips a show that is already stored, and it still creates no second topic. An airing skipped show whose `current_episode` is 0 is backfilled on the same ordered discovery and send path. A show already past episode 0 is left alone. Completed titles such as 无职, 黄泉, 主播, and 尖帽子 are not reopened. The catch-up list is the current season heat chart, not the whole library. A dry run does not backfill.
+
 ## Day 2 — 2026-12-18
 
 ### Sequel numbers and alternate titles

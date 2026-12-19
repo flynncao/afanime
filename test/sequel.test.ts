@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { it } from 'node:test'
+import { loadAndPlan } from '../src/modules/anime/discover.ts'
 import { planEpisodePush } from '../src/modules/anime/plan.ts'
+import { applyBangumiSeasonMeta } from '../src/modules/anime/season.ts'
 import { titlesMatch } from '../src/utils/string.ts'
 import { STATUS } from '../src/types/index.ts'
 
@@ -119,4 +121,142 @@ it('沦落者之夜 does not match 愚者之夜', () => {
   assert.deepEqual(anime, before)
   assert.equal(plan.code, 1)
   assert.deepEqual(plan.list, [])
+})
+
+it('a stored sequel with eps 1 does not plan previous-season episode numbers', async () => {
+  const stored = row({ id: 568244, name: '药屋少女的呢喃 第三季', eps: 1, total: 12 })
+  const hits = [
+    ...Array.from({ length: 12 }, (_, index) => file('药屋少女的呢喃', index + 1)),
+    file('药屋少女的呢喃 第三季', 49),
+    file('药屋少女的呢喃 第三季', 50),
+    file('药屋少女的呢喃 第三季', 51),
+    file('药屋少女的呢喃 第三季', 52),
+    file('药屋少女的呢喃 第三季', 54),
+  ]
+  const planned: number[][] = []
+  const result = await loadAndPlan(stored.id, {
+    read: async () => stored,
+    search: async () => ({ data: hits }),
+    blacklist: [],
+    refresh: async anime => ({
+      ...anime,
+      eps: 49,
+      aliases: ['The Apothecary Diaries Season 3'],
+    }),
+  }, {
+    setPlan(plan) {
+      planned.push(plan.list.map((item: { pushEpisodeNum: number }) => item.pushEpisodeNum))
+    },
+    clearPlan() {},
+  })
+  assert.equal(result, 'UAEI#update-available#568244')
+  assert.deepEqual(planned[0], [49, 50, 51, 52])
+  assert.equal(planned[0].includes(1), false)
+  assert.equal(planned[0].includes(53), false)
+  assert.equal(planned[0].some(episode => episode >= 53), false)
+})
+
+it('冰之城墙 stored at eps 1 plans 15 through 26 after the Bangumi start is applied', async () => {
+  const stored = row({ id: 665390, name: '冰之城墙 第二季', eps: 1, total: 13 })
+  const hits = [
+    ...Array.from({ length: 13 }, (_, index) => file('冰之城墙', index + 1)),
+    ...Array.from({ length: 12 }, (_, index) => file('冰之城墙', index + 15)),
+  ]
+  const planned: number[][] = []
+  await loadAndPlan(stored.id, {
+    read: async () => stored,
+    search: async () => ({ data: hits }),
+    blacklist: [],
+    refresh: async anime => ({ ...anime, eps: 15 }),
+  }, {
+    setPlan(plan) {
+      planned.push(plan.list.map((item: { pushEpisodeNum: number }) => item.pushEpisodeNum))
+    },
+    clearPlan() {},
+  })
+  assert.deepEqual(planned[0], [15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26])
+})
+
+it('Bangumi aliases let 黑暗召唤师 match later filenames through episode 11', async () => {
+  const stored = row({ id: 630160, name: '黑暗召唤师在地下恋爱中', total: 12 })
+  const hits = [
+    file('黑暗召唤师在地下恋爱中', 1),
+    ...Array.from({ length: 10 }, (_, index) => file('Dark Summoner to Dekiteiru 與暗黑召喚師秘密戀愛中', index + 2)),
+  ]
+  const planned: number[][] = []
+  await loadAndPlan(stored.id, {
+    read: async () => stored,
+    search: async () => ({ data: hits }),
+    blacklist: [],
+    refresh: async anime => ({
+      ...anime,
+      aliases: ['Dark Summoner to Dekiteiru', 'I\'m Dating a Dark Summoner!'],
+    }),
+  }, {
+    setPlan(plan) {
+      planned.push(plan.list.map((item: { pushEpisodeNum: number }) => item.pushEpisodeNum))
+    },
+    clearPlan() {},
+  })
+  assert.deepEqual(planned[0], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
+})
+
+it('愚者之夜 stays unmatched after Bangumi aliases are applied', async () => {
+  const stored = row({ id: 661692, name: '愚者之夜' })
+  const planned: number[][] = []
+  const result = await loadAndPlan(stored.id, {
+    read: async () => stored,
+    search: async () => ({
+      data: [file('沦落者之夜', 1), file('沦落者之夜', 2), file('沦落者之夜', 3)],
+    }),
+    blacklist: [],
+    refresh: async anime => ({ ...anime, aliases: ['Fool Night'] }),
+  }, {
+    setPlan(plan) {
+      planned.push(plan.list.map((item: { pushEpisodeNum: number }) => item.pushEpisodeNum))
+    },
+    clearPlan() {},
+  })
+  assert.equal(result, 'UAEI#no-need-update#661692')
+  assert.deepEqual(planned, [])
+})
+
+it('Bangumi sort and aliases replace a stale stored sequel start', async () => {
+  const stored = row({ id: 568244, name: '药屋少女的呢喃 第三季', eps: 1, total: 12 })
+  const next = applyBangumiSeasonMeta(stored, {
+    id: 568244,
+    name: 'Kusuriya',
+    name_cn: '药屋少女的呢喃 第三季',
+    infobox: [{ key: '别名', value: [{ v: 'The Apothecary Diaries Season 3' }] }],
+    episodes: [
+      { id: 1, name: 'a', name_cn: '', sort: 49 },
+      { id: 2, name: 'b', name_cn: '', sort: 50 },
+    ],
+  })
+  assert.equal(next.eps, 49)
+  assert.deepEqual(next.aliases, ['The Apothecary Diaries Season 3'])
+  assert.throws(
+    () => applyBangumiSeasonMeta(stored, {
+      id: 568244,
+      name: 'Kusuriya',
+      name_cn: '药屋少女的呢喃 第三季',
+      episodes: [{ id: 1, name: 'a', name_cn: '' }],
+    }),
+    /sequel start unknown/,
+  )
+})
+
+it('an unknown sequel start refuses to plan instead of falling back to episode 1', async () => {
+  const stored = row({ id: 568244, name: '药屋少女的呢喃 第三季', eps: 1, total: 12 })
+  await assert.rejects(
+    () => loadAndPlan(stored.id, {
+      read: async () => stored,
+      search: async () => ({ data: [file('药屋少女的呢喃', 1)] }),
+      blacklist: [],
+      refresh: async () => {
+        throw new Error('sequel start unknown')
+      },
+    }, { setPlan() {}, clearPlan() {} }),
+    /sequel start unknown/,
+  )
 })
