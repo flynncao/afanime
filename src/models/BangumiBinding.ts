@@ -56,3 +56,15 @@ export async function deleteBangumiBinding(telegramUserId: number): Promise<bool
   const result = await BangumiBindingModel.deleteOne({ telegramUserId })
   return result.deletedCount > 0
 }
+
+export async function listBangumiBindings(): Promise<StoredBangumiBinding[]> {
+  const rows = await BangumiBindingModel.find().select('+accessToken')
+  return rows.map(row => ({
+    telegramUserId: row.telegramUserId,
+    telegramChatId: row.telegramChatId,
+    bangumiUserId: row.bangumiUserId,
+    bangumiUsername: row.bangumiUsername,
+    accessToken: row.accessToken,
+    boundAt: row.boundAt,
+  }))
+}

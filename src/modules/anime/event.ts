@@ -1,5 +1,7 @@
 import { progressAfterSend } from './progress.js'
+import { episodePushText } from './push-text.js'
 import { sendPushList } from './send-plan.js'
+import { recordSuccessfulGroupPush } from '#root/modules/subscribe/deliver.js'
 import BotLogger from '#root/bot/logger.js'
 import type { AnimeContext } from '#root/types/index.js'
 import Logger from '#root/utils/logger.js'
@@ -56,11 +58,11 @@ const handlers: {
       if (ctx)
         await ctx.reply(msg)
       const result = await sendPushList(list, async (item) => {
-        const episodePageLink = `https://bangumi.tv/ep/${item.bangumiID}`
-        await messenger(`原视频：${item.link}\n评论区：${episodePageLink}`, {
+        await messenger(episodePushText(item.link, item.bangumiID), {
           message_thread_id: threadID ?? undefined,
           parse_mode: 'HTML',
         })
+        recordSuccessfulGroupPush(animeID, item)
       }, async (item) => {
         const next = progressAfterSend(pending, item)
         await updateSingleAnimeQuick(animeID, next)
