@@ -2,6 +2,14 @@
 
 ## Day 3 — 2026-12-19
 
+### Failed admin notices stay in the log
+
+A push or fetch failure still tries to tell the admin group. `sendServerMessageAsync` started that Telegram send and dropped the promise unless the caller asked for it. A rejected notice then became an unhandled rejection and the process exited with code 1. The discarded send is now caught and written to the log. The process stays up.
+
+The weekly meta job still walks every airing row. If one row fails and the error notice also fails to send, that send is logged and the next anime still runs. `status=2` rows stay skipped. Planning still stops at the first missing episode. `current_episode` still moves only after Telegram accepts the episode send.
+
+Call-stack reporting and a weekly stall check are left out.
+
 ### Topic lookups and the push notice read the database
 
 PR #98 made the next episode send use the `threadID` stored for that anime. The `「…」推送中！` notice still took the title from the map loaded at startup, and `/info` and `/meta` still found the anime by looking up that map with the current topic id. Those reads now use the database row. A topic id changed after startup is enough for `/info` and `/meta` in the new topic. The notice title is the stored `name_cn`. Matching, contiguous episode order, and completed titles are unchanged.

@@ -121,10 +121,17 @@ async function updateMeta(ctx?: AnimeContext) {
       continue
     }
     const actions = (await fetchAndUpdateAnimeMetaInfo(anime.id)).split('#')
-    if (actions[0] === 'error')
-      await BotLogger.sendServerMessageAsync(`❗${actions[1]}`, undefined, true)
-    else
+    if (actions[0] === 'error') {
+      try {
+        await BotLogger.sendServerMessageAsync(`❗${actions[1]}`, undefined, true)
+      }
+      catch (error) {
+        Logger.logError(`Admin notice failed: ${error}`)
+      }
+    }
+    else {
       success++
+    }
   }
   const message = `✅${success}部动画元信息拉取完成！成功率${(success / total * 100.0).toFixed(0)}%。`
   if (ctx)
