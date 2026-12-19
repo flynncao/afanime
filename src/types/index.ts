@@ -9,6 +9,7 @@ export interface SessionData {
   activeAnimeCount: number
   animes?: AnimeData[]
   message?: string
+  awaitingBangumiToken?: boolean
 }
 export type AnimeContext = Context & SessionFlavor<SessionData> & ConversationFlavor
 

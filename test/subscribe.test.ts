@@ -1,0 +1,292 @@
+import assert from 'node:assert/strict'
+import { it } from 'node:test'
+import { Bot, session } from 'grammy'
+import { BangumiAuthError, createBangumiUserApi } from '../src/modules/subscribe/bangumi.ts'
+import { registerSubscribeCommands } from '../src/modules/subscribe/commands.ts'
+import { formatSubscriptionList, matchSeasonSubscriptions } from '../src/modules/subscribe/match.ts'
+import {
+  ASK_BIND,
+  INVALID_TOKEN,
+  PRIVATE_CHAT_ONLY,
+  bindBangumi,
+  listSubscriptions,
+  unbindBangumi,
+} from '../src/modules/subscribe/service.ts'
+import type { BindingStore, SubscribeDeps } from '../src/modules/subscribe/service.ts'
+import type { StoredBangumiBinding } from '../src/modules/subscribe/binding.ts'
+import type { SessionData } from '../src/types/index.ts'
+
+const NOW = new Date('2026-12-19T03:00:00Z')
+const TOKEN = 'test-bangumi-token-value-123456'
+const USER_ID = 42
+const CHAT_ID = 42
+
+function memoryStore(): BindingStore & { rows: Map<number, StoredBangumiBinding> } {
+  const rows = new Map<number, StoredBangumiBinding>()
+  return {
+    rows,
+    async get(telegramUserId) {
+      return rows.get(telegramUserId) ?? null
+    },
+    async save(binding) {
+      rows.set(binding.telegramUserId, { ...binding })
+    },
+    async remove(telegramUserId) {
+      return rows.delete(telegramUserId)
+    },
+  }
+}
+
+function collections() {
+  return [
+    { id: 554779, name: 'Seitokai', name_cn: '学生会也有洞！', date: '2026-10-03', collectionType: 3 },
+    { id: 600001, name: 'Wish Show', name_cn: '想看新番', date: '2026-11-01', collectionType: 1 },
+    { id: 600002, name: 'Old Show', name_cn: '上季动画', date: '2026-07-01', collectionType: 3 },
+    { id: 600003, name: 'Watched', name_cn: '已看完', date: '2026-10-10', collectionType: 2 },
+    { id: 600004, name: 'No Date', name_cn: '没有日期', collectionType: 1 },
+  ]
+}
+
+function deps(over: Partial<SubscribeDeps> & { store?: BindingStore } = {}): SubscribeDeps & { store: BindingStore & { rows?: Map<number, StoredBangumiBinding> } } {
+  const store = over.store ?? memoryStore()
+  return {
+    now: NOW,
+    store,
+    bangumi: {
+      async me(token) {
+        if (token !== TOKEN)
+          throw new BangumiAuthError()
+        return { id: 7, username: 'sai', nickname: 'Sai' }
+      },
+      async collections(token) {
+        if (token !== TOKEN)
+          throw new BangumiAuthError()
+        return collections()
+      },
+    },
+    tracked: async () => [{ id: 554779, name_cn: '学生会也有洞！' }],
+    ...over,
+    store,
+  }
+}
+
+const privateActor = { chatType: 'private', telegramUserId: USER_ID, telegramChatId: CHAT_ID }
+const groupActor = { chatType: 'supergroup', telegramUserId: USER_ID, telegramChatId: -1001 }
+
+it('current-season wish and doing titles split into tracked and untracked', () => {
+  const match = matchSeasonSubscriptions(collections(), [{ id: 554779, name_cn: '学生会也有洞！' }], NOW)
+  assert.equal(match.season.label, '2026年秋季')
+  assert.deepEqual(match.tracked.map(item => item.id), [554779])
+  assert.deepEqual(match.untracked.map(item => item.id), [600001])
+  const text = formatSubscriptionList(match, 'sai')
+  assert.equal(text.includes('学生会也有洞！'), true)
+  assert.equal(text.includes('想看新番'), true)
+  assert.equal(text.includes('上季动画'), false)
+  assert.equal(text.includes('已看完'), false)
+  assert.equal(text.includes(TOKEN), false)
+})
+
+it('private bind with a valid token stores the binding and lists current-season matches', async () => {
+  const api = deps()
+  const reply = await bindBangumi(api, privateActor, TOKEN)
+  const stored = await api.store.get(USER_ID)
+  assert.equal(stored?.accessToken, TOKEN)
+  assert.equal(stored?.bangumiUsername, 'sai')
+  assert.equal(stored?.telegramChatId, CHAT_ID)
+  assert.equal(reply.includes('学生会也有洞！'), true)
+  assert.equal(reply.includes('想看新番'), true)
+  assert.equal(reply.includes(TOKEN), false)
+})
+
+it('an invalid token is rejected and not stored', async () => {
+  const api = deps()
+  const reply = await bindBangumi(api, privateActor, 'expired-or-invalid-token-value')
+  assert.equal(reply, INVALID_TOKEN)
+  assert.equal(await api.store.get(USER_ID), null)
+  assert.equal(reply.includes('expired-or-invalid-token-value'), false)
+})
+
+it('a token sent for a group chat is not stored', async () => {
+  const api = deps()
+  const reply = await bindBangumi(api, groupActor, TOKEN)
+  assert.equal(reply, PRIVATE_CHAT_ONLY)
+  assert.equal(await api.store.get(USER_ID), null)
+  assert.equal(reply.includes(TOKEN), false)
+})
+
+it('listing again shows the same list and unbind removes the token', async () => {
+  const api = deps()
+  const first = await bindBangumi(api, privateActor, TOKEN)
+  const second = await listSubscriptions(api, privateActor)
+  assert.equal(second, first)
+  const unbound = await unbindBangumi(api, privateActor)
+  assert.equal(unbound.includes('已解除'), true)
+  assert.equal(await api.store.get(USER_ID), null)
+  assert.equal(await listSubscriptions(api, privateActor), ASK_BIND)
+})
+
+it('Bangumi client treats 401 as an auth error and pages wish and doing collections', async () => {
+  const calls: { url: string, token: string, params?: Record<string, string | number> }[] = []
+  const api = createBangumiUserApi({
+    async get(url, token, params) {
+      calls.push({ url, token, params })
+      if (token !== TOKEN)
+        return { status: 401, data: { description: 'access token has been expired or doesn\'t exist' } }
+      if (url === '/v0/me')
+        return { status: 200, data: { id: 7, username: 'sai', nickname: 'Sai' } }
+      if (params?.type === 1 && params.offset === 0) {
+        return {
+          status: 200,
+          data: {
+            total: 1,
+            data: [{ subject_id: 600001, type: 1, subject: { name: 'Wish Show', name_cn: '想看新番', date: '2026-11-01' } }],
+          },
+        }
+      }
+      return {
+        status: 200,
+        data: {
+          total: 1,
+          data: [{ subject_id: 554779, type: 3, subject: { name: 'Seitokai', name_cn: '学生会也有洞！', date: '2026-10-03' } }],
+        },
+      }
+    },
+  })
+  await assert.rejects(() => api.me('bad-token'), BangumiAuthError)
+  const me = await api.me(TOKEN)
+  assert.equal(me.username, 'sai')
+  const rows = await api.collections(TOKEN, 'sai')
+  assert.deepEqual(rows.map(row => row.id).sort(), [554779, 600001])
+  assert.equal(calls.some(call => call.token === TOKEN && call.url.includes('/collections')), true)
+})
+
+it('private bot commands bind, list, and unbind without echoing the token', async () => {
+  const api = deps()
+  const replies: string[] = []
+  const deleted: number[] = []
+  const logs: string[] = []
+  const originalLog = console.log
+  const originalError = console.error
+  console.log = (...args: unknown[]) => {
+    logs.push(args.map(String).join(' '))
+  }
+  console.error = (...args: unknown[]) => {
+    logs.push(args.map(String).join(' '))
+  }
+  const bot = new Bot('123:abc', { botInfo: { id: 99, is_bot: true, first_name: 't', username: 't' } })
+  bot.api.config.use(async (_prev, method, payload) => {
+    if (method === 'sendMessage' && payload.text)
+      replies.push(String(payload.text))
+    if (method === 'deleteMessage')
+      deleted.push(Number(payload.message_id))
+    return {
+      ok: true,
+      result: method === 'deleteMessage'
+        ? true
+        : { message_id: 10, chat: { id: payload.chat_id ?? CHAT_ID, type: 'private' }, date: 0, text: payload.text || '' },
+    }
+  })
+  bot.use(session({
+    initial: (): SessionData => ({ activeAnimeCount: 0, animes: [], message: '', awaitingBangumiToken: false }),
+  }))
+  registerSubscribeCommands(bot as any, api)
+  bot.catch((err) => {
+    throw err.error
+  })
+
+  const from = { id: USER_ID, is_bot: false, first_name: 'F' }
+  async function send(updateId: number, text: string, chat: { id: number, type: 'private' | 'supergroup' }) {
+    await bot.handleUpdate({
+      update_id: updateId,
+      message: {
+        message_id: updateId,
+        date: 0,
+        chat,
+        from,
+        text,
+        entities: text.startsWith('/')
+          ? [{ type: 'bot_command', offset: 0, length: text.split(' ')[0].length }]
+          : undefined,
+      },
+    })
+  }
+
+  try {
+    await send(1, `/bind ${TOKEN}`, { id: CHAT_ID, type: 'private' })
+    assert.equal((await api.store.get(USER_ID))?.accessToken, TOKEN)
+    assert.equal(replies.at(-1)?.includes('学生会也有洞！'), true)
+    assert.equal(replies.some(text => text.includes(TOKEN)), false)
+    assert.equal(deleted.includes(1), true)
+
+    await send(2, '/subs', { id: CHAT_ID, type: 'private' })
+    assert.equal(replies.at(-1)?.includes('想看新番'), true)
+    assert.equal(replies.at(-1)?.includes(TOKEN), false)
+
+    await send(3, `/bind ${TOKEN}`, { id: -1001, type: 'supergroup' })
+    assert.equal(replies.at(-1), PRIVATE_CHAT_ONLY)
+    assert.equal((await api.store.get(USER_ID))?.accessToken, TOKEN)
+
+    await send(4, TOKEN, { id: -1001, type: 'supergroup' })
+    assert.equal(replies.at(-1), PRIVATE_CHAT_ONLY)
+    assert.equal((await api.store.get(USER_ID))?.accessToken, TOKEN)
+
+    await send(5, '/unbind', { id: CHAT_ID, type: 'private' })
+    assert.equal(await api.store.get(USER_ID), null)
+    await send(6, '/subs', { id: CHAT_ID, type: 'private' })
+    assert.equal(replies.at(-1), ASK_BIND)
+    assert.equal(logs.some(line => line.includes(TOKEN)), false)
+    assert.equal(replies.some(text => text.includes(TOKEN)), false)
+  }
+  finally {
+    console.log = originalLog
+    console.error = originalError
+  }
+})
+
+it('private /bind waits for the next message and rejects an invalid token', async () => {
+  const api = deps()
+  const replies: string[] = []
+  const bot = new Bot('123:abc', { botInfo: { id: 99, is_bot: true, first_name: 't', username: 't' } })
+  bot.api.config.use(async (_prev, method, payload) => {
+    if (method === 'sendMessage' && payload.text)
+      replies.push(String(payload.text))
+    return {
+      ok: true,
+      result: method === 'deleteMessage'
+        ? true
+        : { message_id: 10, chat: { id: payload.chat_id ?? CHAT_ID, type: 'private' }, date: 0, text: payload.text || '' },
+    }
+  })
+  bot.use(session({
+    initial: (): SessionData => ({ activeAnimeCount: 0, animes: [], message: '', awaitingBangumiToken: false }),
+  }))
+  registerSubscribeCommands(bot as any, api)
+  bot.catch((err) => {
+    throw err.error
+  })
+  const from = { id: USER_ID, is_bot: false, first_name: 'F' }
+  await bot.handleUpdate({
+    update_id: 1,
+    message: {
+      message_id: 1,
+      date: 0,
+      chat: { id: CHAT_ID, type: 'private' },
+      from,
+      text: '/bind',
+      entities: [{ type: 'bot_command', offset: 0, length: 5 }],
+    },
+  })
+  await bot.handleUpdate({
+    update_id: 2,
+    message: {
+      message_id: 2,
+      date: 0,
+      chat: { id: CHAT_ID, type: 'private' },
+      from,
+      text: 'expired-or-invalid-token-value',
+    },
+  })
+  assert.equal(await api.store.get(USER_ID), null)
+  assert.equal(replies.at(-1)?.includes('无效或已过期'), true)
+  assert.equal(replies.some(text => text.includes('expired-or-invalid-token-value')), false)
+})
