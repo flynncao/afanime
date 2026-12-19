@@ -6,6 +6,10 @@
 
 A match pattern without punctuation, such as `莉可麗絲 友誼是時間的竊賊`, did not match a filename that still contained a colon, such as `莉可麗絲：友誼是時間的竊賊`. Title comparison now drops punctuation and symbols on both sides, so that pattern matches, and the same pattern still matches when it keeps the colon. `与游戏中心的少女异文化交流的故事 - S01E02` still matches and reads episode 2. `遊樂場少女的異文化交流 (EP 01)` still matches and reads episode 1. `愚者之夜` still does not match `沦落者之夜`. A missing episode still ends the plan. Completed titles stay completed.
 
+### Slash commands are not stored as menu values
+
+While the bot is waiting for a query string or a match string, a message that starts with `/` is no longer written to the database. `/dashboard` used to replace the stored value and the bot replied `更新成功`. That input is now refused. The bot says it was not accepted and asks for another value, or `/exit`. `/exit` still cancels. A normal value such as `孤独摇滚` still saves.
+
 ### Stored sequels keep the Bangumi start
 
 A row saved before sequel offsets were stored still had `eps: 1` and empty aliases. Planning `药屋少女的呢喃 第三季` from that row returned episodes 1-12, the previous season. Before planning or pushing, an airing row now takes `eps` and aliases from Bangumi. If the title is a sequel and Bangumi has no episode `sort`, the push is refused. It does not fall back to episode 1. Completed rows stay untouched.
@@ -15,6 +19,10 @@ A row saved before sequel offsets were stored still had `eps: 1` and empty alias
 ### Catch-up for shows already in the library
 
 Seasonal provision still skips a show that is already stored, and it still creates no second topic. An airing skipped show whose `current_episode` is 0 is backfilled on the same ordered discovery and send path. A show already past episode 0 is left alone. Completed titles such as 无职, 黄泉, 主播, and 尖帽子 are not reopened. The catch-up list is the current season heat chart, not the whole library. A dry run does not backfill.
+
+### Episode pushes use the database thread
+
+The anime-to-topic map is loaded at startup and `ensure` does not replace a threadID that is already in memory. After a manual edit, a database import, or a recreated topic, the next push still used the old thread and Telegram returned `message thread not found`. Discovery already reads `threadID` from the database for that anime. The send path now posts to that planned thread. An unchanged threadID still goes to the same topic. Matching, contiguous episode order, and completed titles are unchanged.
 
 ## Day 2 — 2026-12-18
 
