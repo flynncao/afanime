@@ -246,6 +246,39 @@ it('Bangumi sort and aliases replace a stale stored sequel start', async () => {
   )
 })
 
+it('an alias does not drop subgroup or language constraints from the match string', () => {
+  const match = 'heibaiSub  Kuroiwa Medaka ni Watashi no Kawaii ga Tsuujinai  | WebRip | AVC-8bit 1080P AAC | CHT&JPN'
+  const anime = {
+    ...row({
+      id: 494267,
+      name: '我的可爱对黑岩目高不管用',
+      current: 6,
+      aliases: [
+        '黑岩目高不把我的可爱放在眼里',
+        'Kuroiwa Medaka ni Watashi no Kawaii ga Tsuujinai',
+        'Medaka Kuroiwa Is Impervious to My Charms',
+      ],
+    }),
+    name_phantom: match,
+    query: 'Kuroiwa Medaka ni Watashi no Kawaii ga Tsuujinai',
+  }
+  const ncRaws07 = {
+    text: '我的可爱对黑岩目高不管用 (EP 07) (CR 1920x1080 AVC AAC MKV)\n\n备用标题：Kuroiwa Medaka ni Watashi no Kawaii ga Tsuujinai',
+    link: 'https://t.me/c/1328150145/42570',
+    date: 1739811935,
+  }
+  const heibai06 = {
+    text: 'heibaiSub  Kuroiwa Medaka ni Watashi no Kawaii ga Tsuujinai  06 | WebRip | AVC-8bit 1080P AAC | CHT&JPN',
+    link: 'https://t.me/AnimeNep/109775',
+    date: 1739636889,
+  }
+  assert.equal(titlesMatch(ncRaws07.text, match), false)
+  assert.equal(titlesMatch(ncRaws07.text, 'Kuroiwa Medaka ni Watashi no Kawaii ga Tsuujinai'), true)
+  const plan = planEpisodePush(anime, [heibai06, ncRaws07])
+  assert.equal(plan.list.some(item => item.link === ncRaws07.link), false)
+  assert.deepEqual(plan.list, [])
+})
+
 it('an unknown sequel start refuses to plan instead of falling back to episode 1', async () => {
   const stored = row({ id: 568244, name: '药屋少女的呢喃 第三季', eps: 1, total: 12 })
   await assert.rejects(
