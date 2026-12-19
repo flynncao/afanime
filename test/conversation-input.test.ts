@@ -18,6 +18,7 @@ it('normal non-slash input is still accepted', () => {
     kind: 'value',
     value: 'ANi | 孤獨搖滾 | 1080P | CHS',
   })
+  assert.deepEqual(classifyConversationText('foo/bar'), { kind: 'value', value: 'foo/bar' })
 })
 
 it('empty input is still rejected', () => {

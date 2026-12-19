@@ -9,6 +9,8 @@ export function classifyConversationText(text: string | undefined): Conversation
     return { kind: 'empty' }
   if (text === '/exit')
     return { kind: 'exit' }
+  if (text.startsWith('/'))
+    return { kind: 'rejected-command' }
   return { kind: 'value', value: text }
 }
 

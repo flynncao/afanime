@@ -8,6 +8,7 @@ import { updateAnimeMetaAndEpisodes } from '#root/modules/anime/index.js'
 import type { AniConversationContext } from '#root/classes/grammy/CustomConversation.js'
 import { AniConversationBuilder } from '#root/classes/grammy/CustomConversation.js'
 import { updateMultipleCronQuick } from '#root/models/Cron.js'
+import { classifyConversationText, collectMenuTextInput } from './conversation-input.js'
 /**
  * CONVERSATIONS
  */
@@ -26,19 +27,21 @@ async function updateAnimeQueryConversation(conversation: AnimeConversation, ctx
     return
   }
   // TODO: (fix) conversation only works in the same layer, WHY?
-  let msg: string | undefined = ''
-  do {
-    const previousQuery = anime.query ? `现在的查询串为：\`${anime.query}\`` : ''
-    await ctx.reply(`${previousQuery}\n请输入动画仓库的查询串，输入/exit退出`, {
-      parse_mode: 'MarkdownV2',
-    })
-    const typedCtx = await conversation.waitFor(':text')
-    msg = typedCtx?.update.message?.text
-    if (!msg)
-      await ctx.reply('输入有误，请重新输入')
-    if (msg === '/exit')
-      return ctx.reply('退出成功')
-  } while (!msg)
+  const msg = await collectMenuTextInput({
+    prompt: async () => {
+      const previousQuery = anime.query ? `现在的查询串为：\`${anime.query}\`` : ''
+      await ctx.reply(`${previousQuery}\n请输入动画仓库的查询串，输入/exit退出`, {
+        parse_mode: 'MarkdownV2',
+      })
+    },
+    waitForText: async () => {
+      const typedCtx = await conversation.waitFor(':text')
+      return typedCtx?.update.message?.text
+    },
+    reply: message => ctx.reply(message),
+  })
+  if (msg === null)
+    return
   await updateSingleAnimeQuick(store.operatingAnimeID, { query: msg }).then(() => {
     return ctx.reply('更新成功')
   }).catch((err) => {
@@ -111,6 +114,13 @@ async function createNewConversation(conversation: AnimeConversation, ctx: Anime
     if (query)
       break
   }
+  while (classifyConversationText(query).kind === 'rejected-command') {
+    await ctx.reply('未接受该输入。请重新输入，或输入/exit退出')
+    const retry = await conversation.waitFor(':text')
+    query = retry.update.message?.text
+    if (query === '/exit')
+      return ctx.reply('退出成功')
+  }
   conversation.external(async () => {
     if (!query)
       query = ''
@@ -137,19 +147,21 @@ async function updateAnimeNamePhantomConversation(conversation: AnimeConversatio
     await ctx.reply('找不到动画信息')
     return
   }
-  let msg: string | undefined = ''
-  do {
-    const previousPhantom = anime.name_phantom ? `现在的匹配串为：\`${anime.name_phantom}\`` : ''
-    await ctx.reply(`${previousPhantom}\n请输入以竖线分割的匹配要素，除去动画名和字幕组外可以匹配分辨率、字幕格式等，剔除动画仓库推送消息标题中不包含集数的部分可以得到较为精准的匹配串，如\`ANi | 孤獨搖滾 | 1080P | CHS\`\n输入/exit退出`, {
-      parse_mode: 'MarkdownV2',
-    })
-    const typedCtx = await conversation.waitFor(':text')
-    msg = typedCtx?.update.message?.text
-    if (!msg)
-      await ctx.reply('输入有误，请重新输入')
-    if (msg === '/exit')
-      return ctx.reply('退出成功')
-  } while (!msg)
+  const msg = await collectMenuTextInput({
+    prompt: async () => {
+      const previousPhantom = anime.name_phantom ? `现在的匹配串为：\`${anime.name_phantom}\`` : ''
+      await ctx.reply(`${previousPhantom}\n请输入以竖线分割的匹配要素，除去动画名和字幕组外可以匹配分辨率、字幕格式等，剔除动画仓库推送消息标题中不包含集数的部分可以得到较为精准的匹配串，如\`ANi | 孤獨搖滾 | 1080P | CHS\`\n输入/exit退出`, {
+        parse_mode: 'MarkdownV2',
+      })
+    },
+    waitForText: async () => {
+      const typedCtx = await conversation.waitFor(':text')
+      return typedCtx?.update.message?.text
+    },
+    reply: message => ctx.reply(message),
+  })
+  if (msg === null)
+    return
   await updateSingleAnimeQuick(operatingAnimeID, { name_phantom: msg }).then(() => {
     return ctx.reply('更新成功')
   }).catch((err) => {
