@@ -45,6 +45,9 @@ services:
        REAL_SEARCH_URI: "https://search.acgn.es"
        MONGO_DB_URL: "mongodb://@mongodb:27017/afanime"
        ADMIN_CHAT_IDS: "3000080721"
+       FEEDBACK_DIR: "/data/feedback"
+    volumes:
+      - ./data/feedback:/data/feedback
     networks:
       - node-network
        

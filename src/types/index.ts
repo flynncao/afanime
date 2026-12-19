@@ -10,6 +10,7 @@ export interface SessionData {
   animes?: AnimeData[]
   message?: string
   awaitingBangumiToken?: boolean
+  awaitingFeedback?: boolean
 }
 export type AnimeContext = Context & SessionFlavor<SessionData> & ConversationFlavor
 
