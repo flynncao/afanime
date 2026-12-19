@@ -222,6 +222,95 @@ it('backfill runs only for newly added shows and never on dry-run', async () => 
   assert.deepEqual(failed, [])
 })
 
+it('already stored seasonal shows at episode 0 are backfilled without a new topic', async () => {
+  const topics: string[] = []
+  const saved: unknown[] = []
+  const backfilled: { id: number, threadID: number }[][] = []
+  const tracked = [
+    { id: 100, status: STATUS.COMPLETED, name_cn: '已完结', current_episode: 0, threadID: 11 },
+    { id: 568244, status: STATUS.AIRED, name_cn: '药屋少女的呢喃 第三季', current_episode: 0, threadID: 42 },
+    { id: 101, status: STATUS.AIRED, name_cn: '已在追', current_episode: 4, threadID: 12 },
+  ]
+  const report = await provisionSeasonal({
+    dryRun: false,
+    now: NOW,
+    limit: 10,
+    top: async () => [
+      { id: 100, name: 'Done', name_cn: '已完结' },
+      { id: 568244, name: 'Kusuriya', name_cn: '药屋少女的呢喃 第三季' },
+      { id: 101, name: 'Airing', name_cn: '已在追' },
+      { id: 554779, name: 'Seitokai', name_cn: '学生会也有洞！' },
+    ],
+    tracked: async () => tracked,
+    createTopic: async (title) => {
+      topics.push(title)
+      return 3200 + topics.length
+    },
+    load: async id => ({
+      id,
+      name: 'Seitokai',
+      name_cn: '学生会也有洞！',
+      date: '2026-10-03',
+      episodeCount: 12,
+      totalEpisodes: 12,
+      episodes: [{ id: 9001, name: 'Episode 1', name_cn: '第一话' }],
+    }),
+    save: async (anime) => {
+      saved.push(anime)
+      tracked.push({
+        id: anime.id,
+        status: anime.status,
+        name_cn: anime.name_cn,
+        current_episode: anime.current_episode,
+        threadID: anime.threadID,
+      })
+    },
+    backfill: async (rows) => {
+      backfilled.push(rows.map(item => ({ id: item.id, threadID: item.threadID })))
+    },
+  } as any)
+
+  assert.deepEqual(topics, ['学生会也有洞！'])
+  assert.equal(saved.length, 1)
+  assert.deepEqual(report.added.map(item => item.id), [554779])
+  assert.equal(report.skipped.some(item => item.id === 568244), true)
+  assert.equal(backfilled.length, 1)
+  assert.deepEqual(backfilled[0].map(item => item.id).sort((a, b) => a - b), [554779, 568244])
+  assert.equal(backfilled[0].some(item => item.id === 100), false)
+  assert.equal(backfilled[0].some(item => item.id === 101), false)
+  assert.equal(backfilled[0].find(item => item.id === 568244)?.threadID, 42)
+
+  const againTopics = topics.length
+  const second = await provisionSeasonal({
+    dryRun: false,
+    now: NOW,
+    limit: 10,
+    top: async () => [
+      { id: 100, name: 'Done', name_cn: '已完结' },
+      { id: 568244, name: 'Kusuriya', name_cn: '药屋少女的呢喃 第三季' },
+      { id: 101, name: 'Airing', name_cn: '已在追' },
+      { id: 554779, name: 'Seitokai', name_cn: '学生会也有洞！' },
+    ],
+    tracked: async () => tracked,
+    createTopic: async (title) => {
+      topics.push(title)
+      return 3300 + topics.length
+    },
+    load: async () => {
+      throw new Error('should not load a tracked show')
+    },
+    save: async () => {
+      throw new Error('should not save a tracked show')
+    },
+    backfill: async (rows) => {
+      backfilled.push(rows.map(item => ({ id: item.id, threadID: item.threadID })))
+    },
+  } as any)
+  assert.equal(topics.length, againTopics)
+  assert.equal(second.added.length, 0)
+  assert.equal(saved.length, 1)
+})
+
 it('a forum permission error is reported and nothing is saved', async () => {
   const api = deps()
   const report = await api.run({
