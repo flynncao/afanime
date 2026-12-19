@@ -2,6 +2,12 @@
 
 ## Day 3 — 2026-12-19
 
+### Alias matches keep the match string constraints
+
+A stored Bangumi alias used to count as a full replacement for the match string. For `我的可爱对黑岩目高不管用`, the alias `Kuroiwa Medaka ni Watashi no Kawaii ga Tsuujinai` matched an NC-Raws episode 07 file that the match string `heibaiSub  Kuroiwa Medaka ni Watashi no Kawaii ga Tsuujinai  | WebRip | AVC-8bit 1080P AAC | CHT&JPN` excluded. The topic then received that file.
+
+An alias can still match a file by title. The subgroup, source, and language pieces of the match string still have to be present. `黑暗召唤师在地下恋爱中` still matches `與暗黑召喚師秘密戀愛中`. `愚者之夜` still does not match `沦落者之夜`. Episode pushes still stop at the first missing episode. Completed titles stay completed.
+
 ### Slash commands are not stored as menu values
 
 While the bot is waiting for a query string or a match string, a message that starts with `/` is no longer written to the database. `/dashboard` used to replace the stored value and the bot replied `更新成功`. That input is now refused. The bot says it was not accepted and asks for another value, or `/exit`. `/exit` still cancels. A normal value such as `孤独摇滚` still saves.

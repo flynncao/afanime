@@ -83,6 +83,43 @@ export function titlesMatch(text: string, phantom: string, blacklist: string[] =
   return parts.every(part => foldedText.includes(part))
 }
 
+export function filenameMatches(
+  text: string,
+  phantom: string,
+  aliases: string[] = [],
+  titles: string[] = [],
+  blacklist: string[] = [],
+): boolean {
+  if (titlesMatch(text, phantom, blacklist))
+    return true
+  if (!aliases.some(alias => alias && titlesMatch(text, alias, blacklist)))
+    return false
+  return matchConstraints(phantom, [...titles, ...aliases]).every(part => titlesMatch(text, part, blacklist))
+}
+
+function matchConstraints(phantom: string, titles: string[]): string[] {
+  let pattern = phantom || ''
+  if (!pattern)
+    return []
+  if (!pattern.includes('|') && pattern.includes(','))
+    pattern = pattern.replaceAll(',', '|')
+  const keys = [...new Set(titles.map(title => titleKey(String(title || '').trim())).filter(key => key.length >= 2))]
+    .sort((left, right) => right.length - left.length)
+  const constraints: string[] = []
+  for (const raw of pattern.split('|')) {
+    const part = raw.trim()
+    if (!part)
+      continue
+    let key = titleKey(part)
+    const title = keys.find(item => key.includes(item))
+    if (title)
+      key = key.replace(title, '')
+    if (key.length >= 2)
+      constraints.push(key)
+  }
+  return constraints
+}
+
 export function normalizedAnimeTitle(inputString: string): string {
   // The hyphen is at the end so it is literal. Between two characters it was a range that deleted CJK.
   const reg = /[\s【】!！・「」.。（）/\\［］『』×☆★♪-]/g
