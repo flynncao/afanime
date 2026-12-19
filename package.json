@@ -42,7 +42,7 @@
     "easytimer.js": "^4.6.0",
     "grammy": "^1.33.0",
     "moment": "^2.31.0",
-    "mongodb": "~6.22.0",
+    "mongodb": "~7.9.0",
     "mongoose": "^8.24.15",
     "node-cron": "^3.0.3",
     "node-fetch": "^3.3.2",
