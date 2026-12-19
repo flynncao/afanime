@@ -14,6 +14,10 @@ After the Bangumi id and topic id, `/create` asks for the RealSearch query. Typi
 
 Discovery already reads up to 6 pages of 24 hits and stops at a short page. Planning still stops at the first missing episode, and `current_episode` moves only after Telegram accepts a send. A later page that only has episode 13, with episode 1 missing, leaves `current_episode` at 0.
 
+### Title match ignores punctuation
+
+A match pattern without punctuation, such as `莉可麗絲 友誼是時間的竊賊`, did not match a filename that still contained a colon, such as `莉可麗絲：友誼是時間的竊賊`. Title comparison now drops punctuation and symbols on both sides, so that pattern matches, and the same pattern still matches when it keeps the colon. `与游戏中心的少女异文化交流的故事 - S01E02` still matches and reads episode 2. `遊樂場少女的異文化交流 (EP 01)` still matches and reads episode 1. `愚者之夜` still does not match `沦落者之夜`. A missing episode still ends the plan. Completed titles stay completed.
+
 ### Slash commands are not stored as menu values
 
 While the bot is waiting for a query string or a match string, a message that starts with `/` is no longer written to the database. `/dashboard` used to replace the stored value and the bot replied `更新成功`. That input is now refused. The bot says it was not accepted and asks for another value, or `/exit`. `/exit` still cancels. A normal value such as `孤独摇滚` still saves.
