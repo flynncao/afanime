@@ -42,11 +42,11 @@ export function productionDeliverDeps(): DeliverDeps {
       has: hasBangumiEpisodeDelivery,
       record: recordBangumiEpisodeDelivery,
     },
-    async sendPrivate(chatId, text) {
+    async sendPrivate(chatId, text, options) {
       const bot = store.bot
       if (!bot)
         throw new Error('Bot is not initialized')
-      await bot.api.sendMessage(chatId, text, { parse_mode: 'HTML' })
+      await bot.api.sendMessage(chatId, text, options)
     },
   }
 }

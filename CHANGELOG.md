@@ -1,5 +1,11 @@
 # Changelog
 
+## Day 4 — 2026-12-20
+
+### Private pushes keep public NEP and ANi links
+
+Search still reads `cid=0`, then planning keeps only public NEP (`-1001216816802`, `https://t.me/AnimeNep/...`) and ANi (`-1001308315775`, `https://t.me/channel_ani/...`) hits. NC-Raws, unknown channels, and `t.me/c/...` private links are dropped, so a newer private file no longer beats an older public one. Group topic messages stay `原视频` / `评论区`. Private subscriber messages now name the tracked `name_cn` and episode, with the original-video preview above the HTML text.
+
 ## Day 3 — 2026-12-19
 
 ### Private Bangumi bind lists this season
