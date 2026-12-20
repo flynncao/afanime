@@ -2,11 +2,14 @@ import { AniEpi } from '../../classes/AniEpi.js'
 import { AniSub } from '../../classes/AniSub.js'
 import { extractEpisodeNumber, filenameHasSeason, trailingSeason } from '../../utils/string.js'
 import type { IAnime } from '../../types/index.js'
+import { isPublicEpisodeHit } from './public-channel.js'
 
 export interface NEPHit {
   text?: string
   link?: string
   date?: number
+  channel_id?: number
+  channel_name?: string
 }
 
 export interface PushItem {
@@ -80,6 +83,8 @@ export function planEpisodePush(anime: IAnime, hits: NEPHit[], blacklist: string
   const subject = new AniSub(source)
 
   for (const hit of hits) {
+    if (!isPublicEpisodeHit(hit))
+      continue
     const text = hit.text || ''
     const episodeNum = broadcastEpisode(extractEpisodeNumber(text), eps, totalEpisodes, text, seasonMark)
     if (!episodeNum)
