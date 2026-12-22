@@ -1,4 +1,5 @@
 import { welcomeMessages } from '#root/constants/index.js'
+import { handleStart } from '#root/modules/subscribe/private-chat.js'
 import Logger from '#root/utils/logger.js'
 import store from '#root/databases/store.js'
 import type { AnimeContext, IAnime } from '#root/types/index.js'
@@ -18,8 +19,7 @@ export default function registerCommandHandler() {
   }
 
   bot.command('start', async (ctx) => {
-    const index = Math.floor(Math.random() * welcomeMessages.length)
-    ctx.reply(welcomeMessages[index])
+    await handleStart(ctx, () => welcomeMessages[Math.floor(Math.random() * welcomeMessages.length)])
   })
 
   bot.command('help', async (ctx) => {

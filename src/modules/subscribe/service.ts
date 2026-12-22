@@ -3,11 +3,13 @@ import { BangumiAuthError } from './bangumi.js'
 import type { BindingStore, StoredBangumiBinding } from './binding.js'
 import { formatSubscriptionList, matchSeasonSubscriptions } from './match.js'
 import type { CollectionAnime, TrackedAnimeRef } from './match.js'
+import { ASK_TOKEN } from './private-chat.js'
 import { normalizeAccessToken, redactSecret, safeErrorText } from './token.js'
 
+export { ASK_TOKEN }
+
 export const PRIVATE_CHAT_ONLY = '请在与机器人的私聊中绑定 Bangumi。群聊里发送的令牌不会被保存。'
-export const ASK_BIND = '还没有绑定 Bangumi。请私聊发送 /bind ，再发送 Access Token。创建地址：https://next.bgm.tv/demo/access-token'
-export const ASK_TOKEN = '请发送 Bangumi Access Token。创建地址：https://next.bgm.tv/demo/access-token 。发送 /exit 取消。'
+export const ASK_BIND = '还没有绑定 Bangumi。请点「绑定」或私聊发送 /bind ，再发送 Access Token。'
 export const INVALID_TOKEN = 'Bangumi 访问令牌无效或已过期，没有保存。请重新创建后再 /bind。'
 export const BIND_CANCELLED = '已取消绑定。'
 export const UNBOUND = '已解除 Bangumi 绑定，保存的令牌已删除。'
