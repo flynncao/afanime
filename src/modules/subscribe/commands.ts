@@ -1,6 +1,5 @@
 import type { Bot } from 'grammy'
 import {
-  ASK_TOKEN,
   BIND_CANCELLED,
   PRIVATE_CHAT_ONLY,
   bindBangumi,
@@ -8,6 +7,14 @@ import {
   unbindBangumi,
 } from './service.js'
 import type { ChatActor, SubscribeDeps } from './service.js'
+import {
+  MENU_BIND,
+  MENU_SUBS,
+  MENU_UNBIND,
+  isPrivateGreeting,
+  replyAskToken,
+  replyPrivateStart,
+} from './private-chat.js'
 import { looksLikeAccessToken, normalizeAccessToken, redactSecret } from './token.js'
 import type { AnimeContext } from '#root/types/index.js'
 import Logger from '#root/utils/logger.js'
@@ -45,35 +52,47 @@ async function finishBind(ctx: AnimeContext, deps: SubscribeDeps, rawToken: stri
   await replySafe(ctx, `${reply}${token ? deletionNote(deleted) : ''}`, token)
 }
 
+async function handleBind(ctx: AnimeContext, deps: SubscribeDeps, rawArg: string) {
+  ctx.session.awaitingBangumiToken = false
+  if (ctx.chat?.type !== 'private') {
+    const arg = normalizeAccessToken(rawArg)
+    if (arg)
+      await tryDeleteMessage(ctx)
+    await replySafe(ctx, PRIVATE_CHAT_ONLY, arg)
+    return
+  }
+  const arg = normalizeAccessToken(rawArg)
+  if (!arg) {
+    ctx.session.awaitingBangumiToken = true
+    await replyAskToken(ctx)
+    return
+  }
+  await finishBind(ctx, deps, arg)
+}
+
+async function handleSubs(ctx: AnimeContext, deps: SubscribeDeps) {
+  ctx.session.awaitingBangumiToken = false
+  const reply = await listSubscriptions(deps, actorFrom(ctx))
+  await ctx.reply(reply)
+}
+
+async function handleUnbind(ctx: AnimeContext, deps: SubscribeDeps) {
+  ctx.session.awaitingBangumiToken = false
+  const reply = await unbindBangumi(deps, actorFrom(ctx))
+  await ctx.reply(reply)
+}
+
 export function registerSubscribeCommands(bot: Bot<AnimeContext>, deps: SubscribeDeps) {
   bot.command('bind', async (ctx) => {
-    ctx.session.awaitingBangumiToken = false
-    if (ctx.chat?.type !== 'private') {
-      const arg = normalizeAccessToken(String(ctx.match ?? ''))
-      if (arg)
-        await tryDeleteMessage(ctx)
-      await replySafe(ctx, PRIVATE_CHAT_ONLY, arg)
-      return
-    }
-    const arg = normalizeAccessToken(String(ctx.match ?? ''))
-    if (!arg) {
-      ctx.session.awaitingBangumiToken = true
-      await ctx.reply(ASK_TOKEN)
-      return
-    }
-    await finishBind(ctx, deps, arg)
+    await handleBind(ctx, deps, String(ctx.match ?? ''))
   })
 
   bot.command('subs', async (ctx) => {
-    ctx.session.awaitingBangumiToken = false
-    const reply = await listSubscriptions(deps, actorFrom(ctx))
-    await ctx.reply(reply)
+    await handleSubs(ctx, deps)
   })
 
   bot.command('unbind', async (ctx) => {
-    ctx.session.awaitingBangumiToken = false
-    const reply = await unbindBangumi(deps, actorFrom(ctx))
-    await ctx.reply(reply)
+    await handleUnbind(ctx, deps)
   })
 
   bot.on('message:text', async (ctx, next) => {
@@ -91,7 +110,24 @@ export function registerSubscribeCommands(bot: Bot<AnimeContext>, deps: Subscrib
       await next()
       return
     }
+    const trimmed = text.trim()
+    if (trimmed === MENU_BIND) {
+      await handleBind(ctx, deps, '')
+      return
+    }
+    if (trimmed === MENU_SUBS) {
+      await handleSubs(ctx, deps)
+      return
+    }
+    if (trimmed === MENU_UNBIND) {
+      await handleUnbind(ctx, deps)
+      return
+    }
     if (!ctx.session.awaitingBangumiToken) {
+      if (isPrivateGreeting(text)) {
+        await replyPrivateStart(ctx)
+        return
+      }
       await next()
       return
     }

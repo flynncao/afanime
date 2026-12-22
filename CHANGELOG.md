@@ -1,5 +1,15 @@
 # Changelog
 
+## Day 5 — 2026-12-22
+
+### Private chat explains Bangumi bind and keeps a three-button menu
+
+A private `/start` used to reply with a random `你好！` / `こんにちは！` / `Hello!` and never mentioned Bangumi bind. Private `/start` now explains that binding sends original videos to this chat, and it attaches a persistent reply keyboard with `绑定`, `我的订阅`, and `解除绑定`. A plain private greeting such as `hi`, `你好`, or `hello` uses the same reply. Those three buttons run the same handlers as `/bind`, `/subs`, and `/unbind`. A pasted token is still deleted and never logged.
+
+`/bind` and `绑定` now give step-by-step instructions. The message has one inline button, `创建 Access Token`, linking to `https://next.bgm.tv/demo/access-token`, and it says to tick only 「获取用户收藏」 (`read:collection`).
+
+Group `/start` still uses the random greeting. Group chats do not get the reply keyboard. Group commands, episode matching, contiguous planning, `status=2` rows, and the private episode preview format are unchanged.
+
 ## Day 4 — 2026-12-20
 
 ### Private pushes keep public NEP and ANi links
