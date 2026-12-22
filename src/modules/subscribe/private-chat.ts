@@ -1,0 +1,62 @@
+import { InlineKeyboard, Keyboard } from 'grammy'
+import type { AnimeContext } from '#root/types/index.js'
+
+export const TOKEN_CREATE_URL = 'https://next.bgm.tv/demo/access-token'
+export const MENU_BIND = '绑定'
+export const MENU_SUBS = '我的订阅'
+export const MENU_UNBIND = '解除绑定'
+export const CREATE_TOKEN_BUTTON = '创建 Access Token'
+
+export const PRIVATE_START = [
+  '你好。绑定 Bangumi 后，你想看或在看的本季动画有新一集时，我会把原视频直接发到这个私聊。',
+  '',
+  '点下方「绑定」，或发送 /bind。',
+  '查看订阅用「我的订阅」或 /subs。',
+  '解除绑定用「解除绑定」或 /unbind。',
+].join('\n')
+
+export const ASK_TOKEN = [
+  '请按下面步骤绑定 Bangumi：',
+  '1. 点「创建 Access Token」打开 Bangumi',
+  '2. 权限只勾选「获取用户收藏」（read:collection）',
+  '3. 创建后把 Access Token 发到这里',
+  '发送 /exit 取消。',
+].join('\n')
+
+const GREETINGS = new Set(['hi', 'hello', 'hey', '你好', '您好', 'こんにちは'])
+
+export function privateMenuKeyboard() {
+  return new Keyboard()
+    .text(MENU_BIND)
+    .text(MENU_SUBS)
+    .text(MENU_UNBIND)
+    .resized()
+    .persistent()
+}
+
+export function bindTokenKeyboard() {
+  return new InlineKeyboard().url(CREATE_TOKEN_BUTTON, TOKEN_CREATE_URL)
+}
+
+export function isPrivateGreeting(text: string): boolean {
+  const trimmed = text.trim().replace(/[!！.。~～]+$/u, '').trim()
+  return GREETINGS.has(trimmed) || GREETINGS.has(trimmed.toLowerCase())
+}
+
+export async function replyPrivateStart(ctx: AnimeContext) {
+  ctx.session.awaitingBangumiToken = false
+  ctx.session.awaitingFeedback = false
+  await ctx.reply(PRIVATE_START, { reply_markup: privateMenuKeyboard() })
+}
+
+export async function replyAskToken(ctx: AnimeContext) {
+  await ctx.reply(ASK_TOKEN, { reply_markup: bindTokenKeyboard() })
+}
+
+export async function handleStart(ctx: AnimeContext, groupWelcome: () => string) {
+  if (ctx.chat?.type === 'private') {
+    await replyPrivateStart(ctx)
+    return
+  }
+  await ctx.reply(groupWelcome())
+}

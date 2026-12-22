@@ -3,6 +3,8 @@ import { it } from 'node:test'
 import mongoose from 'mongoose'
 import { extractEpisodeNumber, titlesMatch } from '../src/utils/string.ts'
 import { planEpisodePush } from '../src/modules/anime/plan.ts'
+import { ANI_CHANNEL_ID, NEP_CHANNEL_ID, isPublicEpisodeHit } from '../src/modules/anime/public-channel.ts'
+import { episodePushText } from '../src/modules/anime/push-text.ts'
 import { NEP_PAGE_SIZE, loadAndPlan } from '../src/modules/anime/discover.ts'
 import { settleDiscovery } from '../src/modules/anime/settle.ts'
 import { progressAfterSend } from '../src/modules/anime/progress.ts'
@@ -155,6 +157,81 @@ it('glued 1080p and S01E13 become pushable episode numbers', () => {
   assert.deepEqual(plan.list.map(item => item.pushEpisodeNum), [4])
   assert.equal(row.current_episode, 3)
   assert.equal(row.episodes[3].pushed, false)
+})
+
+it('group push text stays the two-line original and comment links', () => {
+  assert.equal(
+    episodePushText('https://t.me/AnimeNep/139330', 9001),
+    '原视频：https://t.me/AnimeNep/139330\n评论区：https://bangumi.tv/ep/9001',
+  )
+})
+
+it('public NEP and ANi hits stay eligible', () => {
+  assert.equal(isPublicEpisodeHit({
+    channel_id: NEP_CHANNEL_ID,
+    link: 'https://t.me/AnimeNep/139330',
+  }), true)
+  assert.equal(isPublicEpisodeHit({
+    channel_id: ANI_CHANNEL_ID,
+    link: 'https://t.me/channel_ani/18452',
+  }), true)
+})
+
+it('NC-Raws, unknown channels, and t.me/c links are dropped', () => {
+  assert.equal(isPublicEpisodeHit({
+    channel_id: -1001328150145,
+    link: 'https://t.me/c/1328150145/63898',
+  }), false)
+  assert.equal(isPublicEpisodeHit({
+    channel_id: -1001999999999,
+    link: 'https://t.me/unknown_channel/1',
+  }), false)
+  assert.equal(isPublicEpisodeHit({
+    channel_id: NEP_CHANNEL_ID,
+    link: 'https://t.me/c/1216816802/1',
+  }), false)
+})
+
+it('a newer NC-Raws hit loses to an older public NEP or ANi hit', () => {
+  const name = '学生会也有洞！'
+  const row = anime({
+    id: 554779,
+    name_cn: name,
+    query: name,
+    current_episode: 9,
+    total_episodes: 12,
+    episodes: Array.from({ length: 12 }, (_, index) => episode(9000 + index + 1, index + 1)),
+  })
+  const ncRaws = {
+    channel_id: -1001328150145,
+    channel_name: 'NC-Raws | Channel',
+    text: '學生會也有洞！ (EP 10) (ABEMA 1280x720 AVC AAC MKV)',
+    link: 'https://t.me/c/1328150145/63898',
+    date: 300,
+  }
+  const nep = planEpisodePush(row, [
+    ncRaws,
+    {
+      channel_id: NEP_CHANNEL_ID,
+      channel_name: 'NEP.Anime | 动画仓库',
+      text: 'ANi | Seitokai ni mo Ana wa Aru 學生會也有洞！ - 10 [1080P Baha WEB-DL AAC AVC CHT]',
+      link: 'https://t.me/AnimeNep/139330',
+      date: 200,
+    },
+  ])
+  assert.deepEqual(nep.list.map(item => item.link), ['https://t.me/AnimeNep/139330'])
+
+  const ani = planEpisodePush(row, [
+    ncRaws,
+    {
+      channel_id: ANI_CHANNEL_ID,
+      channel_name: 'ANi',
+      text: 'ANi | 學生會也有洞！ - 10 [1080P][Baha][WEB-DL][AAC AVC][CHT]',
+      link: 'https://t.me/channel_ani/18452',
+      date: 180,
+    },
+  ])
+  assert.deepEqual(ani.list.map(item => item.link), ['https://t.me/channel_ani/18452'])
 })
 
 it('newer file wins when the same episode appears twice', () => {

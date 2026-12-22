@@ -11,7 +11,7 @@ import {
 } from '../src/modules/subscribe/deliver.ts'
 import type { DeliverDeps, DeliveryLedger, SuccessfulGroupPush } from '../src/modules/subscribe/deliver.ts'
 import type { StoredBangumiBinding } from '../src/modules/subscribe/binding.ts'
-import { episodePushText } from '../src/modules/anime/push-text.ts'
+import { episodePushText, privateEpisodePushText, privateEpisodeSendOptions } from '../src/modules/anime/push-text.ts'
 import { loadAndPlan } from '../src/modules/anime/discover.ts'
 import { STATUS } from '../src/types/index.ts'
 
@@ -74,18 +74,30 @@ function memoryLedger(): DeliveryLedger & { keys: Set<string> } {
   }
 }
 
+const TITLE = '学生会也有洞！'
+
+function privatePush(episodeNum: number, episodeId: number, link: string, title = TITLE) {
+  return {
+    chatId: SUBSCRIBER_ID,
+    text: privateEpisodePushText(title, episodeNum, link, episodeId),
+    options: privateEpisodeSendOptions(link),
+  }
+}
+
 function pushes(): SuccessfulGroupPush[] {
   return [
     {
       subjectId: SUBJECT_ID,
       episodeId: 9001,
       pushEpisodeNum: 5,
+      link: 'https://t.me/AnimeNep/5',
       text: episodePushText('https://t.me/AnimeNep/5', 9001),
     },
     {
       subjectId: SUBJECT_ID,
       episodeId: 9002,
       pushEpisodeNum: 6,
+      link: 'https://t.me/AnimeNep/6',
       text: episodePushText('https://t.me/AnimeNep/6', 9002),
     },
   ]
@@ -104,10 +116,10 @@ function collectionsFor(username: string) {
 
 function deps(over: Partial<DeliverDeps> & {
   bindings?: ReturnType<typeof memoryBindings>
-  sent?: { chatId: number, text: string }[]
+  sent?: { chatId: number, text: string, options: ReturnType<typeof privateEpisodeSendOptions> }[]
 } = {}): DeliverDeps & {
   bindings: ReturnType<typeof memoryBindings>
-  sent: { chatId: number, text: string }[]
+  sent: { chatId: number, text: string, options: ReturnType<typeof privateEpisodeSendOptions> }[]
   ledger: DeliveryLedger & { keys: Set<string> }
 } {
   const bindings = over.bindings ?? memoryBindings([binding()])
@@ -129,8 +141,8 @@ function deps(over: Partial<DeliverDeps> & {
     },
     tracked: over.tracked ?? (async () => [{ id: SUBJECT_ID, name_cn: '学生会也有洞！' }]),
     ledger,
-    sendPrivate: over.sendPrivate ?? (async (chatId, text) => {
-      sent.push({ chatId, text })
+    sendPrivate: over.sendPrivate ?? (async (chatId, text, options) => {
+      sent.push({ chatId, text, options })
     }),
     bindings,
     sent,
@@ -141,9 +153,36 @@ it('a subscriber receives newly pushed episodes in contiguous order', async () =
   const env = deps()
   await notifyBoundUsersOfPushes(pushes(), env)
   assert.deepEqual(env.sent, [
-    { chatId: SUBSCRIBER_ID, text: episodePushText('https://t.me/AnimeNep/5', 9001) },
-    { chatId: SUBSCRIBER_ID, text: episodePushText('https://t.me/AnimeNep/6', 9002) },
+    privatePush(5, 9001, 'https://t.me/AnimeNep/5'),
+    privatePush(6, 9002, 'https://t.me/AnimeNep/6'),
   ])
+})
+
+it('private delivery uses the HTML title format and a video preview above the text', async () => {
+  const env = deps({
+    tracked: async () => [{ id: SUBJECT_ID, name_cn: 'A & B <洞> "测"' }],
+  })
+  await notifyBoundUsersOfPushes([{
+    subjectId: SUBJECT_ID,
+    episodeId: 9001,
+    pushEpisodeNum: 10,
+    link: 'https://t.me/AnimeNep/139330?x=1&y=2',
+    text: episodePushText('https://t.me/AnimeNep/139330?x=1&y=2', 9001),
+  }], env)
+  assert.equal(env.sent.length, 1)
+  assert.equal(env.sent[0].text, [
+    '📺 <b>A &amp; B &lt;洞&gt; &quot;测&quot; 第 10 集</b>',
+    '▶️ <a href="https://t.me/AnimeNep/139330?x=1&amp;y=2">原视频</a>',
+    '💬 <a href="https://bangumi.tv/ep/9001">评论区</a>',
+  ].join('\n'))
+  assert.deepEqual(env.sent[0].options, {
+    parse_mode: 'HTML',
+    link_preview_options: {
+      url: 'https://t.me/AnimeNep/139330?x=1&y=2',
+      show_above_text: true,
+    },
+  })
+  assert.equal(episodePushText('https://t.me/AnimeNep/139330', 9001), '原视频：https://t.me/AnimeNep/139330\n评论区：https://bangumi.tv/ep/9001')
 })
 
 it('a non-subscriber receives nothing', async () => {
@@ -167,6 +206,7 @@ it('after unbind, later personal delivery sends nothing', async () => {
       subjectId: SUBJECT_ID,
       episodeId: 9003,
       pushEpisodeNum: 7,
+      link: 'https://t.me/AnimeNep/7',
       text: episodePushText('https://t.me/AnimeNep/7', 9003),
     },
   ], env)
@@ -297,7 +337,7 @@ it('a failed group send is not eligible for personal delivery', async () => {
   const env = deps()
   await notifyBoundUsersOfPushes(recorded, env)
   assert.deepEqual(env.sent, [
-    { chatId: SUBSCRIBER_ID, text: episodePushText('https://t.me/AnimeNep/5', 1005) },
+    privatePush(5, 1005, 'https://t.me/AnimeNep/5'),
   ])
 })
 

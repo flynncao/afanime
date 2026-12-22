@@ -20,7 +20,7 @@ export default function displayWeeklyScheduleFromRealsearch(weekday = -1, ctx?: 
       return text.replace(/([_*[\]()~`>#+=\-|{}.!])/g, '\\$1')
     }
     res.data.sort(
-      (a, b) => {
+      (a: { date_start: number }, b: { date_start: number }) => {
         // compare based on their daily schedule like 00:00 > 13:00, not actual date
         const aDate = moment.unix(a.date_start).format('HH:mm')
         const bDate = moment.unix(b.date_start).format('HH:mm')

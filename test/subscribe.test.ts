@@ -6,12 +6,14 @@ import { registerSubscribeCommands } from '../src/modules/subscribe/commands.ts'
 import { formatSubscriptionList, matchSeasonSubscriptions } from '../src/modules/subscribe/match.ts'
 import {
   ASK_BIND,
+  ASK_TOKEN,
   INVALID_TOKEN,
   PRIVATE_CHAT_ONLY,
   bindBangumi,
   listSubscriptions,
   unbindBangumi,
 } from '../src/modules/subscribe/service.ts'
+import { CREATE_TOKEN_BUTTON, TOKEN_CREATE_URL } from '../src/modules/subscribe/private-chat.ts'
 import type { BindingStore, SubscribeDeps } from '../src/modules/subscribe/service.ts'
 import type { StoredBangumiBinding } from '../src/modules/subscribe/binding.ts'
 import type { SessionData } from '../src/types/index.ts'
@@ -246,10 +248,13 @@ it('private bot commands bind, list, and unbind without echoing the token', asyn
 it('private /bind waits for the next message and rejects an invalid token', async () => {
   const api = deps()
   const replies: string[] = []
+  const markups: unknown[] = []
   const bot = new Bot('123:abc', { botInfo: { id: 99, is_bot: true, first_name: 't', username: 't' } })
   bot.api.config.use(async (_prev, method, payload) => {
-    if (method === 'sendMessage' && payload.text)
+    if (method === 'sendMessage' && payload.text) {
       replies.push(String(payload.text))
+      markups.push(payload.reply_markup)
+    }
     return {
       ok: true,
       result: method === 'deleteMessage'
@@ -276,6 +281,12 @@ it('private /bind waits for the next message and rejects an invalid token', asyn
       entities: [{ type: 'bot_command', offset: 0, length: 5 }],
     },
   })
+  assert.equal(replies[0], ASK_TOKEN)
+  assert.equal(ASK_TOKEN.includes('获取用户收藏'), true)
+  assert.equal(ASK_TOKEN.includes('read:collection'), true)
+  const bindMarkup = markups[0] as { inline_keyboard?: { text?: string, url?: string }[][] }
+  assert.equal(bindMarkup.inline_keyboard?.[0]?.[0]?.text, CREATE_TOKEN_BUTTON)
+  assert.equal(bindMarkup.inline_keyboard?.[0]?.[0]?.url, TOKEN_CREATE_URL)
   await bot.handleUpdate({
     update_id: 2,
     message: {
@@ -289,4 +300,85 @@ it('private /bind waits for the next message and rejects an invalid token', asyn
   assert.equal(await api.store.get(USER_ID), null)
   assert.equal(replies.at(-1)?.includes('无效或已过期'), true)
   assert.equal(replies.some(text => text.includes('expired-or-invalid-token-value')), false)
+})
+
+it('private menu buttons bind, list, and unbind like the slash commands', async () => {
+  const api = deps()
+  const replies: string[] = []
+  const deleted: number[] = []
+  const logs: string[] = []
+  const originalLog = console.log
+  const originalError = console.error
+  console.log = (...args: unknown[]) => {
+    logs.push(args.map(String).join(' '))
+  }
+  console.error = (...args: unknown[]) => {
+    logs.push(args.map(String).join(' '))
+  }
+  const bot = new Bot('123:abc', { botInfo: { id: 99, is_bot: true, first_name: 't', username: 't' } })
+  bot.api.config.use(async (_prev, method, payload) => {
+    if (method === 'sendMessage' && payload.text)
+      replies.push(String(payload.text))
+    if (method === 'deleteMessage')
+      deleted.push(Number(payload.message_id))
+    return {
+      ok: true,
+      result: method === 'deleteMessage'
+        ? true
+        : { message_id: 10, chat: { id: payload.chat_id ?? CHAT_ID, type: 'private' }, date: 0, text: payload.text || '' },
+    }
+  })
+  bot.use(session({
+    initial: (): SessionData => ({ activeAnimeCount: 0, animes: [], message: '', awaitingBangumiToken: false }),
+  }))
+  registerSubscribeCommands(bot as any, api)
+  bot.catch((err) => {
+    throw err.error
+  })
+
+  const from = { id: USER_ID, is_bot: false, first_name: 'F' }
+  async function send(updateId: number, text: string, chat: { id: number, type: 'private' | 'supergroup' }) {
+    await bot.handleUpdate({
+      update_id: updateId,
+      message: {
+        message_id: updateId,
+        date: 0,
+        chat,
+        from,
+        text,
+      },
+    })
+  }
+
+  try {
+    await send(1, '绑定', { id: CHAT_ID, type: 'private' })
+    assert.equal(replies.at(-1), ASK_TOKEN)
+    await send(2, TOKEN, { id: CHAT_ID, type: 'private' })
+    assert.equal((await api.store.get(USER_ID))?.accessToken, TOKEN)
+    assert.equal(replies.at(-1)?.includes('学生会也有洞！'), true)
+    assert.equal(deleted.includes(2), true)
+    assert.equal(replies.some(text => text.includes(TOKEN)), false)
+
+    await send(3, '我的订阅', { id: CHAT_ID, type: 'private' })
+    assert.equal(replies.at(-1)?.includes('想看新番'), true)
+    assert.equal(replies.at(-1)?.includes(TOKEN), false)
+
+    await send(4, '绑定', { id: CHAT_ID, type: 'private' })
+    assert.equal(replies.at(-1), ASK_TOKEN)
+    await send(5, '我的订阅', { id: CHAT_ID, type: 'private' })
+    assert.equal(replies.at(-1)?.includes('想看新番'), true)
+
+    await send(6, '解除绑定', { id: CHAT_ID, type: 'private' })
+    assert.equal(await api.store.get(USER_ID), null)
+    await send(7, '我的订阅', { id: CHAT_ID, type: 'private' })
+    assert.equal(replies.at(-1), ASK_BIND)
+
+    await send(8, '绑定', { id: -1001, type: 'supergroup' })
+    assert.equal(replies.at(-1)?.includes('获取用户收藏'), false)
+    assert.equal(logs.some(line => line.includes(TOKEN)), false)
+  }
+  finally {
+    console.log = originalLog
+    console.error = originalError
+  }
 })

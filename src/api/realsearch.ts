@@ -6,7 +6,7 @@ import { config } from '#root/config/index.js'
 const realSearchAPI = config.realSearchAPI
 
 export type possibleResult = TelegramMessageResponse | AxiosError
-export async function useFetchNEP(word: string, page = 0): Promise<possibleResult> {
+export async function useFetchNEP(word: string, page = 0): Promise<TelegramMessageResponse> {
   return new Promise ((resolve: any, reject: any) => {
     axios.get(`${realSearchAPI.uri}/api/`, {
       params: {

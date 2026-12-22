@@ -4,7 +4,7 @@ import type { StoredBangumiBinding } from './binding.js'
 import { matchSeasonSubscriptions } from './match.js'
 import type { TrackedAnimeRef } from './match.js'
 import { safeErrorText } from './token.js'
-import { episodePushText } from '#root/modules/anime/push-text.js'
+import { episodePushText, privateEpisodePushText, privateEpisodeSendOptions } from '#root/modules/anime/push-text.js'
 import type { PushItem } from '#root/modules/anime/plan.js'
 import Logger from '#root/utils/logger.js'
 
@@ -12,8 +12,11 @@ export interface SuccessfulGroupPush {
   subjectId: number
   episodeId: number
   pushEpisodeNum: number
+  link: string
   text: string
 }
+
+export type PrivateSendOptions = ReturnType<typeof privateEpisodeSendOptions>
 
 export interface DeliveryLedger {
   has: (telegramUserId: number, episodeId: number) => Promise<boolean>
@@ -27,7 +30,7 @@ export interface DeliverDeps {
   bangumi: BangumiUserApi
   tracked: () => Promise<TrackedAnimeRef[]>
   ledger: DeliveryLedger
-  sendPrivate: (chatId: number, text: string) => Promise<void>
+  sendPrivate: (chatId: number, text: string, options: PrivateSendOptions) => Promise<void>
 }
 
 let activeRun: SuccessfulGroupPush[] | null = null
@@ -43,6 +46,7 @@ export function recordSuccessfulGroupPush(subjectId: number, item: PushItem): vo
     subjectId,
     episodeId: item.bangumiID,
     pushEpisodeNum: item.pushEpisodeNum,
+    link: item.link,
     text: episodePushText(item.link, item.bangumiID),
   })
 }
@@ -69,6 +73,7 @@ export async function notifyBoundUsersOfPushes(
     return
 
   const tracked = await deps.tracked()
+  const titles = new Map(tracked.map(item => [item.id, (item.name_cn || '').trim()]))
   const now = deps.now ?? new Date()
 
   for (const listed of bindings) {
@@ -100,7 +105,12 @@ export async function notifyBoundUsersOfPushes(
       if (await deps.ledger.has(live.telegramUserId, push.episodeId))
         continue
       try {
-        await deps.sendPrivate(live.telegramChatId, push.text)
+        const title = titles.get(push.subjectId) || ''
+        await deps.sendPrivate(
+          live.telegramChatId,
+          privateEpisodePushText(title, push.pushEpisodeNum, push.link, push.episodeId),
+          privateEpisodeSendOptions(push.link),
+        )
         await deps.ledger.record(live.telegramUserId, push.episodeId, push.subjectId)
       }
       catch (error) {
