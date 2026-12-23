@@ -1,5 +1,17 @@
 # Changelog
 
+## Day 6 — 2026-12-23
+
+### Private `/feedback` stores daily text files
+
+A private `/feedback 测试` writes that text immediately. Bare `/feedback` asks for the next private text message and stores that. Each record appends time, Telegram user ID, display name, username when present, and the text to `FEEDBACK_DIR/YYYY-MM-DD.txt`. Production defaults `FEEDBACK_DIR` to `/data/feedback`. Feedback is not stored in MongoDB.
+
+A Bangumi token pasted during `/bind` is not written to a feedback file. Group `/feedback` and ordinary private text are not stored. Private `/start`, greetings, and the reply keyboard `绑定` / `我的订阅` / `解除绑定` still work.
+
+### Private episode delivery stays text with preview
+
+Sending the video file itself was investigated and is not possible for this bot. `copyMessage` and `forwardMessage` need channel membership. Bots join channels only as admins. NEP and ANi episodes are hundreds of MB, above the 20 MB download and 50 MB upload limits. Private delivery stays the HTML text with the original-video preview above the text.
+
 ## Day 5 — 2026-12-22
 
 ### Private chat explains Bangumi bind and keeps a three-button menu
