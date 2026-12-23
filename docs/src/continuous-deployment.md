@@ -24,7 +24,7 @@ services:
     stop_grace_period: 90s
 ```
 
-让镜像提供健康检查，不另设 `healthcheck` 或覆盖启动命令。保留原有环境变量、网络和数据库卷，确认 `REAL_SEARCH_URI` 已配置。停用其他对该服务自动换镜像的工具。无需手动 `up`，首次部署会重建机器人。
+让镜像提供健康检查，不另设 `healthcheck` 或覆盖启动命令。保留原有环境变量、网络和数据库卷，确认 `REAL_SEARCH_URI` 已配置。私聊反馈写在 `FEEDBACK_DIR`（默认 `/data/feedback`），把该目录挂到宿主机，例如 `./data/feedback:/data/feedback`，否则重建容器会丢掉这些文件。停用其他对该服务自动换镜像的工具。无需手动 `up`，首次部署会重建机器人。
 
 从本仓库复制 `deploy/afanime-deploy` 到服务器（保留 LF 换行），审阅后安装：
 

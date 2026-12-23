@@ -54,6 +54,7 @@ async function finishBind(ctx: AnimeContext, deps: SubscribeDeps, rawToken: stri
 
 async function handleBind(ctx: AnimeContext, deps: SubscribeDeps, rawArg: string) {
   ctx.session.awaitingBangumiToken = false
+  ctx.session.awaitingFeedback = false
   if (ctx.chat?.type !== 'private') {
     const arg = normalizeAccessToken(rawArg)
     if (arg)
@@ -72,12 +73,14 @@ async function handleBind(ctx: AnimeContext, deps: SubscribeDeps, rawArg: string
 
 async function handleSubs(ctx: AnimeContext, deps: SubscribeDeps) {
   ctx.session.awaitingBangumiToken = false
+  ctx.session.awaitingFeedback = false
   const reply = await listSubscriptions(deps, actorFrom(ctx))
   await ctx.reply(reply)
 }
 
 async function handleUnbind(ctx: AnimeContext, deps: SubscribeDeps) {
   ctx.session.awaitingBangumiToken = false
+  ctx.session.awaitingFeedback = false
   const reply = await unbindBangumi(deps, actorFrom(ctx))
   await ctx.reply(reply)
 }
@@ -124,7 +127,7 @@ export function registerSubscribeCommands(bot: Bot<AnimeContext>, deps: Subscrib
       return
     }
     if (!ctx.session.awaitingBangumiToken) {
-      if (isPrivateGreeting(text)) {
+      if (isPrivateGreeting(text) && !ctx.session.awaitingFeedback) {
         await replyPrivateStart(ctx)
         return
       }

@@ -45,6 +45,7 @@ export function isPrivateGreeting(text: string): boolean {
 
 export async function replyPrivateStart(ctx: AnimeContext) {
   ctx.session.awaitingBangumiToken = false
+  ctx.session.awaitingFeedback = false
   await ctx.reply(PRIVATE_START, { reply_markup: privateMenuKeyboard() })
 }
 

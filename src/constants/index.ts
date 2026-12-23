@@ -19,6 +19,7 @@ export const commandList: Command[] = [
   { command: 'bind', description: '私聊绑定 Bangumi Access Token，并列出本季订阅' },
   { command: 'subs', description: '私聊查看本季 Bangumi 订阅' },
   { command: 'unbind', description: '解除 Bangumi 绑定并删除保存的令牌' },
+  { command: 'feedback', description: '私聊发送反馈' },
 ]
 
 export const welcomeMessages: string[] = [
