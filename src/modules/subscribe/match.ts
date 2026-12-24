@@ -1,3 +1,4 @@
+import { escapeHtml } from '#root/modules/anime/push-text.js'
 import { displayName, seasonWindow } from '#root/modules/anime/season.js'
 import type { SeasonWindow } from '#root/modules/anime/season.js'
 
@@ -69,24 +70,35 @@ export function matchSeasonSubscriptions(
   }
 }
 
+export const SUBSCRIPTION_LIST_PREFIX = '已绑定 Bangumi：'
+
+function collectionLabel(collectionType: number): string {
+  return collectionType === COLLECTION_WISH ? '想看' : '在看'
+}
+
 function lineFor(item: CollectionAnime): string {
-  return `- ${displayName(item)} (${item.id})`
+  const title = escapeHtml(displayName(item))
+  return `- <a href="https://bgm.tv/subject/${item.id}">${title}</a>（${collectionLabel(item.collectionType)}）`
+}
+
+export function subscriptionListSendOptions(text: string) {
+  return text.startsWith(SUBSCRIPTION_LIST_PREFIX) ? { parse_mode: 'HTML' as const } : undefined
 }
 
 export function formatSubscriptionList(match: SubscriptionMatch, username: string): string {
   const lines = [
-    `已绑定 Bangumi：${username}`,
-    `${match.season.label} 想看/在看，且 afanime 已追踪 ${match.tracked.length} 部：`,
+    `${SUBSCRIPTION_LIST_PREFIX}${escapeHtml(username)}`,
+    `${escapeHtml(match.season.label)} 想看/在看，群里正在追更 ${match.tracked.length} 部：`,
   ]
   if (match.tracked.length === 0)
     lines.push('- （无）')
   for (const item of match.tracked)
     lines.push(lineFor(item))
-  lines.push(`本季想看/在看但尚未追踪 ${match.untracked.length} 部：`)
+  lines.push(`本季想看/在看，群里还没有开始追更 ${match.untracked.length} 部：`)
   if (match.untracked.length === 0)
     lines.push('- （无）')
   for (const item of match.untracked)
     lines.push(lineFor(item))
-  lines.push('用 /subs 再看一次。用 /unbind 解除绑定。')
+  lines.push('再看一次点「我的订阅」。解除绑定点「解除绑定」。')
   return lines.join('\n')
 }
