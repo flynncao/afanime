@@ -1,5 +1,13 @@
 # Changelog
 
+## Day 7 — 2026-12-24
+
+### Private subscription list uses tappable Bangumi titles
+
+「我的订阅」, `/subs`, and the reply after a successful `/bind` used to list each title as plain text with a bare Bangumi id, and the section headers said 「afanime 已追踪」 and 「尚未追踪」. Each title is now an HTML link to `https://bgm.tv/subject/<id>`, the numeric id is no longer shown, and the headers say 群里正在追更 and 群里还没有开始追更. Titles and the Bangumi username are escaped for HTML. Each title is marked 想看 or 在看. The redundant 「用 /subs 再看一次。」 line is gone; the reply points to 「我的订阅」 and 「解除绑定」.
+
+Matching still uses the same current-season wish and doing split. Bind, token deletion, the three menu buttons, private `/start`, private episode delivery, `/feedback`, group commands, and group pushes are unchanged.
+
 ## Day 6 — 2026-12-23
 
 ### Private `/feedback` stores daily text files

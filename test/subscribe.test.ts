@@ -81,11 +81,63 @@ it('current-season wish and doing titles split into tracked and untracked', () =
   assert.deepEqual(match.tracked.map(item => item.id), [554779])
   assert.deepEqual(match.untracked.map(item => item.id), [600001])
   const text = formatSubscriptionList(match, 'sai')
-  assert.equal(text.includes('学生会也有洞！'), true)
-  assert.equal(text.includes('想看新番'), true)
+  assertReadableList(text)
   assert.equal(text.includes('上季动画'), false)
   assert.equal(text.includes('已看完'), false)
   assert.equal(text.includes(TOKEN), false)
+})
+
+function visibleText(html: string): string {
+  return html.replaceAll(/href="[^"]+"/g, '')
+}
+
+function assertReadableList(text: string) {
+  assert.equal(text.includes('<a href="https://bgm.tv/subject/554779">学生会也有洞！</a>（在看）'), true)
+  assert.equal(text.includes('<a href="https://bgm.tv/subject/600001">想看新番</a>（想看）'), true)
+  assert.equal(visibleText(text).includes('554779'), false)
+  assert.equal(visibleText(text).includes('600001'), false)
+  assert.equal(text.includes('(554779)'), false)
+  assert.equal(text.includes('(600001)'), false)
+  assert.equal(text.includes('群里正在追更'), true)
+  assert.equal(text.includes('群里还没有开始追更'), true)
+  assert.equal(text.includes('afanime 已追踪'), false)
+  assert.equal(text.includes('尚未追踪'), false)
+  assert.equal(text.includes('用 /subs 再看一次'), false)
+  assert.equal(text.includes('「我的订阅」'), true)
+  assert.equal(text.includes('「解除绑定」'), true)
+}
+
+it('subscription list links titles, escapes HTML, and keeps empty sections readable', () => {
+  const match = matchSeasonSubscriptions(collections(), [{ id: 554779, name_cn: '学生会也有洞！' }], NOW)
+  const text = formatSubscriptionList(match, 'sai')
+  assert.equal(text, [
+    '已绑定 Bangumi：sai',
+    '2026年秋季 想看/在看，群里正在追更 1 部：',
+    '- <a href="https://bgm.tv/subject/554779">学生会也有洞！</a>（在看）',
+    '本季想看/在看，群里还没有开始追更 1 部：',
+    '- <a href="https://bgm.tv/subject/600001">想看新番</a>（想看）',
+    '再看一次点「我的订阅」。解除绑定点「解除绑定」。',
+  ].join('\n'))
+
+  const escaped = formatSubscriptionList({
+    season: match.season,
+    tracked: [{ id: 1, name: 'A&B', name_cn: 'A&B <C>', date: '2026-10-01', collectionType: 3 }],
+    untracked: [{ id: 2, name: 'X>Y', name_cn: '', date: '2026-10-02', collectionType: 1 }],
+  }, 'sai&co')
+  assert.equal(escaped.includes('已绑定 Bangumi：sai&amp;co'), true)
+  assert.equal(escaped.includes('<a href="https://bgm.tv/subject/1">A&amp;B &lt;C&gt;</a>（在看）'), true)
+  assert.equal(escaped.includes('<a href="https://bgm.tv/subject/2">X&gt;Y</a>（想看）'), true)
+  assert.equal(escaped.includes('A&B <C>'), false)
+  assert.equal(escaped.includes('X>Y'), false)
+
+  const empty = formatSubscriptionList({
+    season: match.season,
+    tracked: [],
+    untracked: [],
+  }, 'sai')
+  assert.equal(empty.includes('群里正在追更 0 部：'), true)
+  assert.equal(empty.includes('群里还没有开始追更 0 部：'), true)
+  assert.equal(empty.split('\n').filter(line => line === '- （无）').length, 2)
 })
 
 it('private bind with a valid token stores the binding and lists current-season matches', async () => {
@@ -95,8 +147,7 @@ it('private bind with a valid token stores the binding and lists current-season 
   assert.equal(stored?.accessToken, TOKEN)
   assert.equal(stored?.bangumiUsername, 'sai')
   assert.equal(stored?.telegramChatId, CHAT_ID)
-  assert.equal(reply.includes('学生会也有洞！'), true)
-  assert.equal(reply.includes('想看新番'), true)
+  assertReadableList(reply)
   assert.equal(reply.includes(TOKEN), false)
 })
 
@@ -121,6 +172,7 @@ it('listing again shows the same list and unbind removes the token', async () =>
   const first = await bindBangumi(api, privateActor, TOKEN)
   const second = await listSubscriptions(api, privateActor)
   assert.equal(second, first)
+  assertReadableList(second)
   const unbound = await unbindBangumi(api, privateActor)
   assert.equal(unbound.includes('已解除'), true)
   assert.equal(await api.store.get(USER_ID), null)
@@ -165,6 +217,7 @@ it('Bangumi client treats 401 as an auth error and pages wish and doing collecti
 it('private bot commands bind, list, and unbind without echoing the token', async () => {
   const api = deps()
   const replies: string[] = []
+  const modes: (string | undefined)[] = []
   const deleted: number[] = []
   const logs: string[] = []
   const originalLog = console.log
@@ -177,8 +230,10 @@ it('private bot commands bind, list, and unbind without echoing the token', asyn
   }
   const bot = new Bot('123:abc', { botInfo: { id: 99, is_bot: true, first_name: 't', username: 't' } })
   bot.api.config.use(async (_prev, method, payload) => {
-    if (method === 'sendMessage' && payload.text)
+    if (method === 'sendMessage' && payload.text) {
       replies.push(String(payload.text))
+      modes.push(payload.parse_mode)
+    }
     if (method === 'deleteMessage')
       deleted.push(Number(payload.message_id))
     return {
@@ -216,12 +271,14 @@ it('private bot commands bind, list, and unbind without echoing the token', asyn
   try {
     await send(1, `/bind ${TOKEN}`, { id: CHAT_ID, type: 'private' })
     assert.equal((await api.store.get(USER_ID))?.accessToken, TOKEN)
-    assert.equal(replies.at(-1)?.includes('学生会也有洞！'), true)
+    assertReadableList(replies.at(-1) ?? '')
+    assert.equal(modes.at(-1), 'HTML')
     assert.equal(replies.some(text => text.includes(TOKEN)), false)
     assert.equal(deleted.includes(1), true)
 
     await send(2, '/subs', { id: CHAT_ID, type: 'private' })
-    assert.equal(replies.at(-1)?.includes('想看新番'), true)
+    assertReadableList(replies.at(-1) ?? '')
+    assert.equal(modes.at(-1), 'HTML')
     assert.equal(replies.at(-1)?.includes(TOKEN), false)
 
     await send(3, `/bind ${TOKEN}`, { id: -1001, type: 'supergroup' })
@@ -305,6 +362,7 @@ it('private /bind waits for the next message and rejects an invalid token', asyn
 it('private menu buttons bind, list, and unbind like the slash commands', async () => {
   const api = deps()
   const replies: string[] = []
+  const modes: (string | undefined)[] = []
   const deleted: number[] = []
   const logs: string[] = []
   const originalLog = console.log
@@ -317,8 +375,10 @@ it('private menu buttons bind, list, and unbind like the slash commands', async 
   }
   const bot = new Bot('123:abc', { botInfo: { id: 99, is_bot: true, first_name: 't', username: 't' } })
   bot.api.config.use(async (_prev, method, payload) => {
-    if (method === 'sendMessage' && payload.text)
+    if (method === 'sendMessage' && payload.text) {
       replies.push(String(payload.text))
+      modes.push(payload.parse_mode)
+    }
     if (method === 'deleteMessage')
       deleted.push(Number(payload.message_id))
     return {
@@ -355,18 +415,21 @@ it('private menu buttons bind, list, and unbind like the slash commands', async 
     assert.equal(replies.at(-1), ASK_TOKEN)
     await send(2, TOKEN, { id: CHAT_ID, type: 'private' })
     assert.equal((await api.store.get(USER_ID))?.accessToken, TOKEN)
-    assert.equal(replies.at(-1)?.includes('学生会也有洞！'), true)
+    assertReadableList(replies.at(-1) ?? '')
+    assert.equal(modes.at(-1), 'HTML')
     assert.equal(deleted.includes(2), true)
     assert.equal(replies.some(text => text.includes(TOKEN)), false)
 
     await send(3, '我的订阅', { id: CHAT_ID, type: 'private' })
-    assert.equal(replies.at(-1)?.includes('想看新番'), true)
+    assertReadableList(replies.at(-1) ?? '')
+    assert.equal(modes.at(-1), 'HTML')
     assert.equal(replies.at(-1)?.includes(TOKEN), false)
 
     await send(4, '绑定', { id: CHAT_ID, type: 'private' })
     assert.equal(replies.at(-1), ASK_TOKEN)
     await send(5, '我的订阅', { id: CHAT_ID, type: 'private' })
-    assert.equal(replies.at(-1)?.includes('想看新番'), true)
+    assertReadableList(replies.at(-1) ?? '')
+    assert.equal(modes.at(-1), 'HTML')
 
     await send(6, '解除绑定', { id: CHAT_ID, type: 'private' })
     assert.equal(await api.store.get(USER_ID), null)

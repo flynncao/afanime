@@ -1,4 +1,5 @@
 import type { Bot } from 'grammy'
+import { subscriptionListSendOptions } from './match.js'
 import {
   BIND_CANCELLED,
   PRIVATE_CHAT_ONLY,
@@ -42,7 +43,8 @@ function deletionNote(deleted: boolean): string {
 }
 
 async function replySafe(ctx: AnimeContext, text: string, secret?: string) {
-  await ctx.reply(redactSecret(text, secret))
+  const safe = redactSecret(text, secret)
+  await ctx.reply(safe, subscriptionListSendOptions(safe))
 }
 
 async function finishBind(ctx: AnimeContext, deps: SubscribeDeps, rawToken: string) {
@@ -75,7 +77,7 @@ async function handleSubs(ctx: AnimeContext, deps: SubscribeDeps) {
   ctx.session.awaitingBangumiToken = false
   ctx.session.awaitingFeedback = false
   const reply = await listSubscriptions(deps, actorFrom(ctx))
-  await ctx.reply(reply)
+  await ctx.reply(reply, subscriptionListSendOptions(reply))
 }
 
 async function handleUnbind(ctx: AnimeContext, deps: SubscribeDeps) {
