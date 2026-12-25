@@ -15,9 +15,14 @@ export function privateEpisodePushText(
   episodeNum: number,
   link: string,
   episodeId: number,
+  subjectId: number,
 ): string {
+  const name = title.trim()
+  const heading = name
+    ? `<a href="https://bgm.tv/subject/${subjectId}">${escapeHtml(name)}</a> 第 ${episodeNum} 集`
+    : `第 ${episodeNum} 集`
   return [
-    `📺 <b>${escapeHtml(title)} 第 ${episodeNum} 集</b>`,
+    `📺 <b>${heading}</b>`,
     `▶️ <a href="${escapeHtml(link)}">原视频</a>`,
     `💬 <a href="https://bangumi.tv/ep/${episodeId}">评论区</a>`,
   ].join('\n')

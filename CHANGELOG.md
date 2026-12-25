@@ -1,5 +1,13 @@
 # Changelog
 
+## Day 8 — 2026-12-25
+
+### Private episode titles link to Bangumi, and `/start` names the video link
+
+A private episode message used to show the anime title as bold plain text. The title is now an HTML link to `https://bgm.tv/subject/<id>`, and the episode number stays visible next to it. Titles are escaped for HTML. An empty title does not become an empty link; the line keeps the episode number. The 原视频 and 评论区 links stay, and the original-video preview still sits above the text.
+
+Private `/start` and private greetings used to say the bot would send the original video itself to this chat. They now say the bot sends the original-video link. Binding, the three menu buttons, who receives a private push, the delivery ledger, group topic text, the subscription list, `/feedback`, contiguous planning, and `status=2` rows are unchanged.
+
 ## Day 7 — 2026-12-24
 
 ### Private subscription list uses tappable Bangumi titles
