@@ -79,7 +79,7 @@ const TITLE = '学生会也有洞！'
 function privatePush(episodeNum: number, episodeId: number, link: string, title = TITLE) {
   return {
     chatId: SUBSCRIBER_ID,
-    text: privateEpisodePushText(title, episodeNum, link, episodeId),
+    text: privateEpisodePushText(title, episodeNum, link, episodeId, SUBJECT_ID),
     options: privateEpisodeSendOptions(link),
   }
 }
@@ -158,6 +158,36 @@ it('a subscriber receives newly pushed episodes in contiguous order', async () =
   ])
 })
 
+it('private episode title is a Bangumi HTML link and keeps the episode number', () => {
+  const text = privateEpisodePushText('学生会也有洞！', 10, 'https://t.me/AnimeNep/139330', 9001, SUBJECT_ID)
+  assert.equal(text, [
+    `📺 <b><a href="https://bgm.tv/subject/${SUBJECT_ID}">学生会也有洞！</a> 第 10 集</b>`,
+    '▶️ <a href="https://t.me/AnimeNep/139330">原视频</a>',
+    '💬 <a href="https://bangumi.tv/ep/9001">评论区</a>',
+  ].join('\n'))
+  assert.equal(text.includes('第 10 集'), true)
+  assert.equal(text.includes('原视频'), true)
+  assert.equal(text.includes('评论区'), true)
+})
+
+it('private episode titles escape &, <, and >', () => {
+  const text = privateEpisodePushText('A & B <洞>', 10, 'https://t.me/AnimeNep/139330', 9001, SUBJECT_ID)
+  assert.equal(text.includes(`<a href="https://bgm.tv/subject/${SUBJECT_ID}">A &amp; B &lt;洞&gt;</a>`), true)
+  assert.equal(text.includes('A & B <洞>'), false)
+  assert.equal(text.includes('第 10 集'), true)
+})
+
+it('an empty private episode title does not produce a broken Bangumi link', () => {
+  const text = privateEpisodePushText('   ', 10, 'https://t.me/AnimeNep/139330', 9001, SUBJECT_ID)
+  assert.equal(text, [
+    '📺 <b>第 10 集</b>',
+    '▶️ <a href="https://t.me/AnimeNep/139330">原视频</a>',
+    '💬 <a href="https://bangumi.tv/ep/9001">评论区</a>',
+  ].join('\n'))
+  assert.equal(text.includes('<a href="https://bgm.tv/subject/'), false)
+  assert.equal(text.includes('></a>'), false)
+})
+
 it('private delivery uses the HTML title format and a video preview above the text', async () => {
   const env = deps({
     tracked: async () => [{ id: SUBJECT_ID, name_cn: 'A & B <洞> "测"' }],
@@ -171,7 +201,7 @@ it('private delivery uses the HTML title format and a video preview above the te
   }], env)
   assert.equal(env.sent.length, 1)
   assert.equal(env.sent[0].text, [
-    '📺 <b>A &amp; B &lt;洞&gt; &quot;测&quot; 第 10 集</b>',
+    `📺 <b><a href="https://bgm.tv/subject/${SUBJECT_ID}">A &amp; B &lt;洞&gt; &quot;测&quot;</a> 第 10 集</b>`,
     '▶️ <a href="https://t.me/AnimeNep/139330?x=1&amp;y=2">原视频</a>',
     '💬 <a href="https://bangumi.tv/ep/9001">评论区</a>',
   ].join('\n'))
@@ -183,6 +213,23 @@ it('private delivery uses the HTML title format and a video preview above the te
     },
   })
   assert.equal(episodePushText('https://t.me/AnimeNep/139330', 9001), '原视频：https://t.me/AnimeNep/139330\n评论区：https://bangumi.tv/ep/9001')
+})
+
+it('private delivery with an empty title keeps the episode number and skips an empty link', async () => {
+  const env = deps({
+    tracked: async () => [{ id: SUBJECT_ID, name_cn: '' }],
+  })
+  await notifyBoundUsersOfPushes([{
+    subjectId: SUBJECT_ID,
+    episodeId: 9001,
+    pushEpisodeNum: 10,
+    link: 'https://t.me/AnimeNep/139330',
+    text: episodePushText('https://t.me/AnimeNep/139330', 9001),
+  }], env)
+  assert.equal(env.sent.length, 1)
+  assert.equal(env.sent[0].text.startsWith('📺 <b>第 10 集</b>'), true)
+  assert.equal(env.sent[0].text.includes('<a href="https://bgm.tv/subject/'), false)
+  assert.equal(env.sent[0].options.link_preview_options.show_above_text, true)
 })
 
 it('a non-subscriber receives nothing', async () => {

@@ -108,7 +108,7 @@ export async function notifyBoundUsersOfPushes(
         const title = titles.get(push.subjectId) || ''
         await deps.sendPrivate(
           live.telegramChatId,
-          privateEpisodePushText(title, push.pushEpisodeNum, push.link, push.episodeId),
+          privateEpisodePushText(title, push.pushEpisodeNum, push.link, push.episodeId, push.subjectId),
           privateEpisodeSendOptions(push.link),
         )
         await deps.ledger.record(live.telegramUserId, push.episodeId, push.subjectId)

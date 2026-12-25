@@ -8,7 +8,7 @@ export const MENU_UNBIND = '解除绑定'
 export const CREATE_TOKEN_BUTTON = '创建 Access Token'
 
 export const PRIVATE_START = [
-  '你好。绑定 Bangumi 后，你想看或在看的本季动画有新一集时，我会把原视频直接发到这个私聊。',
+  '你好。绑定 Bangumi 后，你想看或在看的本季动画有新一集时，我会把原视频链接发到这个私聊。',
   '',
   '点下方「绑定」，或发送 /bind。',
   '查看订阅用「我的订阅」或 /subs。',
