@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { it } from 'node:test'
 import { Bot, session } from 'grammy'
 import { BangumiAuthError } from '../src/modules/subscribe/bangumi.ts'
-import { CATCH_UP_FAILED, NOTHING_TO_CATCH_UP, catchUpBoundUser, contiguousCatchUpEpisodes } from '../src/modules/subscribe/catchup.ts'
+import { CATCH_UP_FAILED, CATCH_UP_RUNNING, NOTHING_TO_CATCH_UP, catchUpBoundUser, contiguousCatchUpEpisodes } from '../src/modules/subscribe/catchup.ts'
 import { registerSubscribeCommands } from '../src/modules/subscribe/commands.ts'
 import { ASK_BIND, bindBangumi } from '../src/modules/subscribe/service.ts'
 import { CATCH_UP_CALLBACK, MENU_CATCH_UP, MENU_SUBS } from '../src/modules/subscribe/private-chat.ts'
@@ -172,6 +172,30 @@ it('requesting catch-up again does not send those episodes again', async () => {
   const reply = await catchUpBoundUser(api, privateActor)
   assert.equal(reply, NOTHING_TO_CATCH_UP)
   assert.deepEqual(api.sent, [])
+})
+
+it('a second request while the first is still sending does not send an episode twice', async () => {
+  const sent: string[] = []
+  const api = deps({
+    sendPrivate: async (_chatId, text) => {
+      await new Promise(resolve => setTimeout(resolve, 5))
+      sent.push(text)
+    },
+  })
+  await api.store.save(binding())
+  const replies = await Promise.all([
+    catchUpBoundUser(api, privateActor),
+    catchUpBoundUser(api, privateActor),
+  ])
+  assert.deepEqual(sent, [
+    privatePush(1, 9001, 'https://t.me/AnimeNep/1').text,
+    privatePush(2, 9002, 'https://t.me/AnimeNep/2').text,
+    privatePush(3, 9003, 'https://t.me/AnimeNep/3').text,
+  ])
+  assert.equal(replies.includes(''), true)
+  assert.equal(replies.includes(CATCH_UP_RUNNING), true)
+  assert.equal(replies.length, 2)
+  assert.equal(await catchUpBoundUser(api, privateActor), NOTHING_TO_CATCH_UP)
 })
 
 it('an unbound user is asked to bind first', async () => {

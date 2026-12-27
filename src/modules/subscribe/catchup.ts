@@ -10,6 +10,9 @@ import Logger from '#root/utils/logger.js'
 
 export const NOTHING_TO_CATCH_UP = '没有可补看的已更新剧集。'
 export const CATCH_UP_FAILED = '补看已更新发送失败，请稍后再试。'
+export const CATCH_UP_RUNNING = '正在补看，请稍等。'
+
+const catchingUp = new Set<number>()
 
 export interface CatchUpEpisodeSlot {
   id: number
@@ -85,6 +88,9 @@ export async function catchUpBoundUser(deps: SubscribeDeps, actor: ChatActor): P
     return ASK_BIND
   if (!hasCatchUpDeps(deps))
     return NOTHING_TO_CATCH_UP
+  if (catchingUp.has(binding.telegramUserId))
+    return CATCH_UP_RUNNING
+  catchingUp.add(binding.telegramUserId)
   try {
     const collections = await deps.bangumi.collections(binding.accessToken, binding.bangumiUsername)
     const rows = await deps.catchUpAnime()
@@ -122,5 +128,8 @@ export async function catchUpBoundUser(deps: SubscribeDeps, actor: ChatActor): P
     if (error instanceof BangumiAuthError)
       return TOKEN_EXPIRED
     return safeErrorText(error, binding.accessToken)
+  }
+  finally {
+    catchingUp.delete(binding.telegramUserId)
   }
 }
