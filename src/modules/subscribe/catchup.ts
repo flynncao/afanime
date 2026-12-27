@@ -9,6 +9,7 @@ import { privateEpisodePushText, privateEpisodeSendOptions } from '#root/modules
 import Logger from '#root/utils/logger.js'
 
 export const NOTHING_TO_CATCH_UP = '没有可补看的已更新剧集。'
+export const CATCH_UP_FAILED = '补看已更新发送失败，请稍后再试。'
 
 export interface CatchUpEpisodeSlot {
   id: number
@@ -97,7 +98,7 @@ export async function catchUpBoundUser(deps: SubscribeDeps, actor: ChatActor): P
       for (const episode of contiguousCatchUpEpisodes(anime)) {
         const live = await deps.store.get(binding.telegramUserId)
         if (!live)
-          return sent === 0 ? NOTHING_TO_CATCH_UP : ''
+          return ASK_BIND
         if (await deps.ledger.has(live.telegramUserId, episode.episodeId))
           continue
         try {
@@ -111,7 +112,7 @@ export async function catchUpBoundUser(deps: SubscribeDeps, actor: ChatActor): P
         }
         catch (error) {
           Logger.logError(`Catch-up delivery failed for ${live.telegramUserId}: ${safeErrorText(error, live.accessToken)}`)
-          return sent === 0 ? NOTHING_TO_CATCH_UP : ''
+          return CATCH_UP_FAILED
         }
       }
     }

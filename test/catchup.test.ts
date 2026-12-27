@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { it } from 'node:test'
 import { Bot, session } from 'grammy'
 import { BangumiAuthError } from '../src/modules/subscribe/bangumi.ts'
-import { NOTHING_TO_CATCH_UP, catchUpBoundUser, contiguousCatchUpEpisodes } from '../src/modules/subscribe/catchup.ts'
+import { CATCH_UP_FAILED, NOTHING_TO_CATCH_UP, catchUpBoundUser, contiguousCatchUpEpisodes } from '../src/modules/subscribe/catchup.ts'
 import { registerSubscribeCommands } from '../src/modules/subscribe/commands.ts'
 import { ASK_BIND, bindBangumi } from '../src/modules/subscribe/service.ts'
 import { CATCH_UP_CALLBACK, MENU_CATCH_UP, MENU_SUBS } from '../src/modules/subscribe/private-chat.ts'
@@ -344,6 +344,19 @@ it('tapping 补看已更新 delivers already pushed episodes and a second tap do
     assert.deepEqual(api.sent, [])
     assert.equal(sent.texts.at(-1), NOTHING_TO_CATCH_UP)
   })
+})
+
+it('a failed private send is not reported as nothing to catch up', async () => {
+  const api = deps({
+    sendPrivate: async () => {
+      throw new Error('telegram 400')
+    },
+  })
+  await api.store.save(binding())
+  const reply = await catchUpBoundUser(api, privateActor)
+  assert.equal(reply, CATCH_UP_FAILED)
+  assert.equal(reply === NOTHING_TO_CATCH_UP, false)
+  assert.equal(api.ledger.keys.size, 0)
 })
 
 it('an unbound private request for 补看已更新 asks the user to bind first', async () => {
