@@ -1,6 +1,8 @@
 import type { BangumiUserApi } from './bangumi.js'
 import { BangumiAuthError } from './bangumi.js'
 import type { BindingStore, StoredBangumiBinding } from './binding.js'
+import type { CatchUpAnimeRow } from './catchup.js'
+import type { DeliveryLedger, PrivateSendOptions } from './deliver.js'
 import { formatSubscriptionList, matchSeasonSubscriptions } from './match.js'
 import type { CollectionAnime, TrackedAnimeRef } from './match.js'
 import { ASK_TOKEN } from './private-chat.js'
@@ -23,6 +25,9 @@ export interface SubscribeDeps {
   store: BindingStore
   bangumi: BangumiUserApi
   tracked: () => Promise<TrackedAnimeRef[]>
+  catchUpAnime?: () => Promise<CatchUpAnimeRow[]>
+  ledger?: DeliveryLedger
+  sendPrivate?: (chatId: number, text: string, options: PrivateSendOptions) => Promise<void>
 }
 
 export interface ChatActor {

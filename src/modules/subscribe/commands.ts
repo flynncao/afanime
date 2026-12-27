@@ -1,4 +1,5 @@
 import type { Bot } from 'grammy'
+import { catchUpBoundUser } from './catchup.js'
 import { subscriptionListSendOptions } from './match.js'
 import {
   BIND_CANCELLED,
@@ -9,9 +10,12 @@ import {
 } from './service.js'
 import type { ChatActor, SubscribeDeps } from './service.js'
 import {
+  CATCH_UP_CALLBACK,
   MENU_BIND,
+  MENU_CATCH_UP,
   MENU_SUBS,
   MENU_UNBIND,
+  catchUpKeyboard,
   isPrivateGreeting,
   replyAskToken,
   replyPrivateStart,
@@ -42,9 +46,16 @@ function deletionNote(deleted: boolean): string {
   return deleted ? '' : '\n请删除刚才包含令牌的消息。'
 }
 
+function listReplyOptions(text: string) {
+  const base = subscriptionListSendOptions(text)
+  if (!base)
+    return undefined
+  return { ...base, reply_markup: catchUpKeyboard() }
+}
+
 async function replySafe(ctx: AnimeContext, text: string, secret?: string) {
   const safe = redactSecret(text, secret)
-  await ctx.reply(safe, subscriptionListSendOptions(safe))
+  await ctx.reply(safe, listReplyOptions(safe))
 }
 
 async function finishBind(ctx: AnimeContext, deps: SubscribeDeps, rawToken: string) {
@@ -77,7 +88,7 @@ async function handleSubs(ctx: AnimeContext, deps: SubscribeDeps) {
   ctx.session.awaitingBangumiToken = false
   ctx.session.awaitingFeedback = false
   const reply = await listSubscriptions(deps, actorFrom(ctx))
-  await ctx.reply(reply, subscriptionListSendOptions(reply))
+  await ctx.reply(reply, listReplyOptions(reply))
 }
 
 async function handleUnbind(ctx: AnimeContext, deps: SubscribeDeps) {
@@ -85,6 +96,14 @@ async function handleUnbind(ctx: AnimeContext, deps: SubscribeDeps) {
   ctx.session.awaitingFeedback = false
   const reply = await unbindBangumi(deps, actorFrom(ctx))
   await ctx.reply(reply)
+}
+
+async function handleCatchUp(ctx: AnimeContext, deps: SubscribeDeps) {
+  ctx.session.awaitingBangumiToken = false
+  ctx.session.awaitingFeedback = false
+  const reply = await catchUpBoundUser(deps, actorFrom(ctx))
+  if (reply)
+    await ctx.reply(reply)
 }
 
 export function registerSubscribeCommands(bot: Bot<AnimeContext>, deps: SubscribeDeps) {
@@ -98,6 +117,11 @@ export function registerSubscribeCommands(bot: Bot<AnimeContext>, deps: Subscrib
 
   bot.command('unbind', async (ctx) => {
     await handleUnbind(ctx, deps)
+  })
+
+  bot.callbackQuery(CATCH_UP_CALLBACK, async (ctx) => {
+    await ctx.answerCallbackQuery()
+    await handleCatchUp(ctx, deps)
   })
 
   bot.on('message:text', async (ctx, next) => {
@@ -126,6 +150,10 @@ export function registerSubscribeCommands(bot: Bot<AnimeContext>, deps: Subscrib
     }
     if (trimmed === MENU_UNBIND) {
       await handleUnbind(ctx, deps)
+      return
+    }
+    if (trimmed === MENU_CATCH_UP) {
+      await handleCatchUp(ctx, deps)
       return
     }
     if (!ctx.session.awaitingBangumiToken) {

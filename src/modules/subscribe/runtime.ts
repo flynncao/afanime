@@ -26,6 +26,29 @@ export function productionSubscribeDeps(): SubscribeDeps {
       const rows = await readAnimes()
       return rows.map(row => ({ id: row.id, name_cn: row.name_cn }))
     },
+    catchUpAnime: async () => {
+      const rows = await readAnimes()
+      return rows.map(row => ({
+        id: row.id,
+        name_cn: row.name_cn,
+        current_episode: row.current_episode,
+        eps: row.eps,
+        episodes: (row.episodes || []).map(episode => ({
+          id: episode.id,
+          videoLink: episode.videoLink,
+        })),
+      }))
+    },
+    ledger: {
+      has: hasBangumiEpisodeDelivery,
+      record: recordBangumiEpisodeDelivery,
+    },
+    async sendPrivate(chatId, text, options) {
+      const bot = store.bot
+      if (!bot)
+        throw new Error('Bot is not initialized')
+      await bot.api.sendMessage(chatId, text, options)
+    },
   }
 }
 
