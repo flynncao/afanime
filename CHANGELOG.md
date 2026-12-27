@@ -1,5 +1,9 @@
 # Changelog
 
+## Private catch-up for already pushed episodes
+
+After a successful Bangumi bind, and on 「我的订阅」 / `/subs`, the subscription list now includes 「补看已更新」. A bound user who asks for it receives, in that private chat, the contiguous episodes already pushed in the group for current-season titles marked wish or doing that afanime tracks. Each message uses the existing private episode format: linked title, original-video link, comment link, and preview. Episodes already privately delivered to that user are not sent again. A missing public link in the middle stops that title before the gap. An unbound user is asked to bind first. Bind itself does not send catch-up messages. Group topic pushes and the daily private delivery of newly pushed episodes are unchanged.
+
 ## Day 8 — 2026-12-25
 
 ### Private episode titles link to Bangumi, and `/start` names the video link
