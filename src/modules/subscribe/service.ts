@@ -5,6 +5,7 @@ import type { CatchUpAnimeRow } from './catchup.js'
 import type { DeliveryLedger, PrivateSendOptions } from './deliver.js'
 import { formatSubscriptionList, matchSeasonSubscriptions } from './match.js'
 import type { CollectionAnime, TrackedAnimeRef } from './match.js'
+import type { TrackRequestStore } from './request.js'
 import { ASK_TOKEN } from './private-chat.js'
 import { normalizeAccessToken, redactSecret, safeErrorText } from './token.js'
 
@@ -28,6 +29,12 @@ export interface SubscribeDeps {
   catchUpAnime?: () => Promise<CatchUpAnimeRow[]>
   ledger?: DeliveryLedger
   sendPrivate?: (chatId: number, text: string, options: PrivateSendOptions) => Promise<void>
+  requests?: TrackRequestStore
+}
+
+export interface SubscriptionView {
+  text: string
+  untracked: CollectionAnime[]
 }
 
 export interface ChatActor {
@@ -74,21 +81,31 @@ export async function bindBangumi(deps: SubscribeDeps, actor: ChatActor, rawToke
   }
 }
 
-export async function listSubscriptions(deps: SubscribeDeps, actor: ChatActor): Promise<string> {
+export async function readSubscriptionView(deps: SubscribeDeps, actor: ChatActor): Promise<SubscriptionView> {
   if (!isPrivate(actor))
-    return PRIVATE_CHAT_ONLY
+    return { text: PRIVATE_CHAT_ONLY, untracked: [] }
   const binding = await deps.store.get(actor.telegramUserId!)
   if (!binding)
-    return ASK_BIND
+    return { text: ASK_BIND, untracked: [] }
   try {
     const match = await loadMatch(deps, binding)
-    return redactSecret(formatSubscriptionList(match, binding.bangumiUsername), binding.accessToken)
+    return {
+      text: redactSecret(formatSubscriptionList(match, binding.bangumiUsername), binding.accessToken),
+      untracked: match.untracked,
+    }
   }
   catch (error) {
     if (error instanceof BangumiAuthError)
-      return TOKEN_EXPIRED
-    return redactSecret(`读取订阅失败：${safeErrorText(error, binding.accessToken)}`, binding.accessToken)
+      return { text: TOKEN_EXPIRED, untracked: [] }
+    return {
+      text: redactSecret(`读取订阅失败：${safeErrorText(error, binding.accessToken)}`, binding.accessToken),
+      untracked: [],
+    }
   }
+}
+
+export async function listSubscriptions(deps: SubscribeDeps, actor: ChatActor): Promise<string> {
+  return (await readSubscriptionView(deps, actor)).text
 }
 
 export async function unbindBangumi(deps: SubscribeDeps, actor: ChatActor): Promise<string> {

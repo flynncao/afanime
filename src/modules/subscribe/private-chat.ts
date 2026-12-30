@@ -1,4 +1,6 @@
 import { InlineKeyboard, Keyboard } from 'grammy'
+import { requestCallbackData } from './request.js'
+import { displayName } from '#root/modules/anime/season.js'
 import type { AnimeContext } from '#root/types/index.js'
 
 export const TOKEN_CREATE_URL = 'https://next.bgm.tv/demo/access-token'
@@ -6,6 +8,7 @@ export const MENU_BIND = '绑定'
 export const MENU_SUBS = '我的订阅'
 export const MENU_UNBIND = '解除绑定'
 export const MENU_CATCH_UP = '补看已更新'
+export const MENU_REQUEST = '请求追更'
 export const CATCH_UP_CALLBACK = 'catchup-updated'
 export const CREATE_TOKEN_BUTTON = '创建 Access Token'
 
@@ -40,8 +43,14 @@ export function bindTokenKeyboard() {
   return new InlineKeyboard().url(CREATE_TOKEN_BUTTON, TOKEN_CREATE_URL)
 }
 
-export function catchUpKeyboard() {
-  return new InlineKeyboard().text(MENU_CATCH_UP, CATCH_UP_CALLBACK)
+export function subscriptionListKeyboard(untracked: { id: number, name?: string, name_cn?: string }[]) {
+  const keyboard = new InlineKeyboard().text(MENU_CATCH_UP, CATCH_UP_CALLBACK)
+  for (const item of untracked) {
+    const title = displayName(item)
+    const label = title ? `${MENU_REQUEST}：${title}` : MENU_REQUEST
+    keyboard.row().text(label.slice(0, 64), requestCallbackData(item.id))
+  }
+  return keyboard
 }
 
 export function isPrivateGreeting(text: string): boolean {

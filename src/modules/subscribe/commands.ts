@@ -1,24 +1,26 @@
 import type { Bot } from 'grammy'
 import { catchUpBoundUser } from './catchup.js'
-import { subscriptionListSendOptions } from './match.js'
+import { SUBSCRIPTION_LIST_PREFIX, subscriptionListSendOptions } from './match.js'
+import { parseRequestCallback, requestTrackUpdate } from './request.js'
 import {
   BIND_CANCELLED,
   PRIVATE_CHAT_ONLY,
   bindBangumi,
-  listSubscriptions,
+  readSubscriptionView,
   unbindBangumi,
 } from './service.js'
 import type { ChatActor, SubscribeDeps } from './service.js'
+import type { CollectionAnime } from './match.js'
 import {
   CATCH_UP_CALLBACK,
   MENU_BIND,
   MENU_CATCH_UP,
   MENU_SUBS,
   MENU_UNBIND,
-  catchUpKeyboard,
   isPrivateGreeting,
   replyAskToken,
   replyPrivateStart,
+  subscriptionListKeyboard,
 } from './private-chat.js'
 import { looksLikeAccessToken, normalizeAccessToken, redactSecret } from './token.js'
 import type { AnimeContext } from '#root/types/index.js'
@@ -46,23 +48,26 @@ function deletionNote(deleted: boolean): string {
   return deleted ? '' : '\n请删除刚才包含令牌的消息。'
 }
 
-function listReplyOptions(text: string) {
+function listReplyOptions(text: string, untracked: CollectionAnime[] = []) {
   const base = subscriptionListSendOptions(text)
   if (!base)
     return undefined
-  return { ...base, reply_markup: catchUpKeyboard() }
+  return { ...base, reply_markup: subscriptionListKeyboard(untracked) }
 }
 
-async function replySafe(ctx: AnimeContext, text: string, secret?: string) {
+async function replySafe(ctx: AnimeContext, text: string, secret?: string, untracked: CollectionAnime[] = []) {
   const safe = redactSecret(text, secret)
-  await ctx.reply(safe, listReplyOptions(safe))
+  await ctx.reply(safe, listReplyOptions(text, untracked) ?? listReplyOptions(safe, untracked))
 }
 
 async function finishBind(ctx: AnimeContext, deps: SubscribeDeps, rawToken: string) {
   const token = normalizeAccessToken(rawToken)
   const deleted = token ? await tryDeleteMessage(ctx) : true
   const reply = await bindBangumi(deps, actorFrom(ctx), token)
-  await replySafe(ctx, `${reply}${token ? deletionNote(deleted) : ''}`, token)
+  const untracked = reply.startsWith(SUBSCRIPTION_LIST_PREFIX)
+    ? (await readSubscriptionView(deps, actorFrom(ctx))).untracked
+    : []
+  await replySafe(ctx, `${reply}${token ? deletionNote(deleted) : ''}`, token, untracked)
 }
 
 async function handleBind(ctx: AnimeContext, deps: SubscribeDeps, rawArg: string) {
@@ -87,8 +92,15 @@ async function handleBind(ctx: AnimeContext, deps: SubscribeDeps, rawArg: string
 async function handleSubs(ctx: AnimeContext, deps: SubscribeDeps) {
   ctx.session.awaitingBangumiToken = false
   ctx.session.awaitingFeedback = false
-  const reply = await listSubscriptions(deps, actorFrom(ctx))
-  await ctx.reply(reply, listReplyOptions(reply))
+  const view = await readSubscriptionView(deps, actorFrom(ctx))
+  await ctx.reply(view.text, listReplyOptions(view.text, view.untracked))
+}
+
+async function handleTrackRequest(ctx: AnimeContext, deps: SubscribeDeps, subjectId: number) {
+  ctx.session.awaitingBangumiToken = false
+  ctx.session.awaitingFeedback = false
+  const reply = await requestTrackUpdate(deps, actorFrom(ctx), subjectId)
+  await ctx.reply(reply)
 }
 
 async function handleUnbind(ctx: AnimeContext, deps: SubscribeDeps) {
@@ -122,6 +134,13 @@ export function registerSubscribeCommands(bot: Bot<AnimeContext>, deps: Subscrib
   bot.callbackQuery(CATCH_UP_CALLBACK, async (ctx) => {
     await ctx.answerCallbackQuery()
     await handleCatchUp(ctx, deps)
+  })
+
+  bot.callbackQuery(/^track-req:\d+$/, async (ctx) => {
+    await ctx.answerCallbackQuery()
+    const subjectId = parseRequestCallback(ctx.callbackQuery.data)
+    if (subjectId)
+      await handleTrackRequest(ctx, deps, subjectId)
   })
 
   bot.on('message:text', async (ctx, next) => {
