@@ -13,6 +13,17 @@ import {
   hasBangumiEpisodeDelivery,
   recordBangumiEpisodeDelivery,
 } from '#root/models/BangumiEpisodeDelivery.js'
+import {
+  hasBangumiTrackRequest,
+  listBangumiTrackRequesterIds,
+  recordBangumiTrackRequest,
+} from '#root/models/BangumiTrackRequest.js'
+
+const trackRequests = {
+  has: hasBangumiTrackRequest,
+  record: recordBangumiTrackRequest,
+  listUserIds: listBangumiTrackRequesterIds,
+}
 
 export function productionSubscribeDeps(): SubscribeDeps {
   return {
@@ -43,6 +54,7 @@ export function productionSubscribeDeps(): SubscribeDeps {
       has: hasBangumiEpisodeDelivery,
       record: recordBangumiEpisodeDelivery,
     },
+    requests: trackRequests,
     async sendPrivate(chatId, text, options) {
       const bot = store.bot
       if (!bot)
@@ -65,6 +77,7 @@ export function productionDeliverDeps(): DeliverDeps {
       has: hasBangumiEpisodeDelivery,
       record: recordBangumiEpisodeDelivery,
     },
+    requests: trackRequests,
     async sendPrivate(chatId, text, options) {
       const bot = store.bot
       if (!bot)

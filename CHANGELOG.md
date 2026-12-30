@@ -1,5 +1,11 @@
 # Changelog
 
+## Request tracking for untracked current-season titles
+
+「我的订阅」 and `/subs` now show 「请求追更」 for each current-season wish or doing title that the group is not tracking. A bound user who asks for one of those titles gets a confirmation that the request was recorded. The same user and the same title are stored only once. If the title is already tracked, the bot asks the user to wait for the push or use 「补看已更新」, and it does not record a request. An unbound user is asked to bind Bangumi first.
+
+When that title later gets a successful group push, each bound requester receives that episode in private chat in the existing private episode format. An episode already delivered privately to that user is not sent again. Bound users who did not request the title still receive the existing daily private push only when their current-season wish or doing collection includes a tracked title. Group topic pushes and contiguous-episode planning are unchanged.
+
 ## Private catch-up for already pushed episodes
 
 After a successful Bangumi bind, and on 「我的订阅」 / `/subs`, the subscription list now includes 「补看已更新」. A bound user who asks for it receives, in that private chat, the contiguous episodes already pushed in the group for current-season titles marked wish or doing that afanime tracks. Each message uses the existing private episode format: linked title, original-video link, comment link, and preview. Episodes already privately delivered to that user are not sent again. A missing public link in the middle stops that title before the gap. An unbound user is asked to bind first. Bind itself does not send catch-up messages. Group topic pushes and the daily private delivery of newly pushed episodes are unchanged.

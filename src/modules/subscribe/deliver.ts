@@ -23,6 +23,10 @@ export interface DeliveryLedger {
   record: (telegramUserId: number, episodeId: number, subjectId: number) => Promise<void>
 }
 
+export interface TrackRequestLookup {
+  listUserIds: (subjectId: number) => Promise<number[]>
+}
+
 export interface DeliverDeps {
   now?: Date
   listBindings: () => Promise<StoredBangumiBinding[]>
@@ -31,6 +35,7 @@ export interface DeliverDeps {
   tracked: () => Promise<TrackedAnimeRef[]>
   ledger: DeliveryLedger
   sendPrivate: (chatId: number, text: string, options: PrivateSendOptions) => Promise<void>
+  requests?: TrackRequestLookup
 }
 
 let activeRun: SuccessfulGroupPush[] | null = null
@@ -59,6 +64,27 @@ export function takeDailyPushRun(): SuccessfulGroupPush[] {
 
 export function resetDailyPushRun(): void {
   activeRun = null
+}
+
+async function sendPrivateEpisode(
+  deps: DeliverDeps,
+  live: StoredBangumiBinding,
+  push: SuccessfulGroupPush,
+  title: string,
+): Promise<void> {
+  if (await deps.ledger.has(live.telegramUserId, push.episodeId))
+    return
+  try {
+    await deps.sendPrivate(
+      live.telegramChatId,
+      privateEpisodePushText(title, push.pushEpisodeNum, push.link, push.episodeId, push.subjectId),
+      privateEpisodeSendOptions(push.link),
+    )
+    await deps.ledger.record(live.telegramUserId, push.episodeId, push.subjectId)
+  }
+  catch (error) {
+    Logger.logError(`Private delivery failed for ${live.telegramUserId}: ${safeErrorText(error, live.accessToken)}`)
+  }
 }
 
 export async function notifyBoundUsersOfPushes(
@@ -102,20 +128,20 @@ export async function notifyBoundUsersOfPushes(
       const live = await deps.getBinding(binding.telegramUserId)
       if (!live)
         break
-      if (await deps.ledger.has(live.telegramUserId, push.episodeId))
+      await sendPrivateEpisode(deps, live, push, titles.get(push.subjectId) || '')
+    }
+  }
+
+  if (!deps.requests)
+    return
+
+  for (const push of pushes) {
+    const requesterIds = await deps.requests.listUserIds(push.subjectId)
+    for (const telegramUserId of requesterIds) {
+      const live = await deps.getBinding(telegramUserId)
+      if (!live)
         continue
-      try {
-        const title = titles.get(push.subjectId) || ''
-        await deps.sendPrivate(
-          live.telegramChatId,
-          privateEpisodePushText(title, push.pushEpisodeNum, push.link, push.episodeId, push.subjectId),
-          privateEpisodeSendOptions(push.link),
-        )
-        await deps.ledger.record(live.telegramUserId, push.episodeId, push.subjectId)
-      }
-      catch (error) {
-        Logger.logError(`Private delivery failed for ${live.telegramUserId}: ${safeErrorText(error, live.accessToken)}`)
-      }
+      await sendPrivateEpisode(deps, live, push, titles.get(push.subjectId) || '')
     }
   }
 }
