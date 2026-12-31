@@ -6,10 +6,8 @@ A bot that automatically forward Anime library messages to your telegram channel
 
 * `/start` Welcome text
 * `/about` Show information about the bot
-* `/help` Show help text
 * `/dailytask`  Update all anime videos manually
 * `/getid` Get ThreadID(TopicID)
-* `/settings` Adjust  frequency of daily & weekly jobs
 
 ## Features
 
