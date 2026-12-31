@@ -1,5 +1,9 @@
 # Changelog
 
+## Weekly schedule is easier to read
+
+`/schedule` and the automatic schedule message now list only titles that are still airing. Suspended titles are omitted. Each weekday heading is bold, for example `🎬 周一`, and a blank line separates the days. Titles on the same day are ordered by the displayed `HH:mm` from `date_end`. The message uses HTML parse mode, and titles are escaped for HTML, so the headings render as bold in Telegram and the copied plain text keeps the day breaks and time order. The schedule data source and normal episode pushes are unchanged.
+
 ## Request tracking for untracked current-season titles
 
 「我的订阅」 and `/subs` now show 「请求追更」 for each current-season wish or doing title that the group is not tracking. A bound user who asks for one of those titles gets a confirmation that the request was recorded. The same user and the same title are stored only once. If the title is already tracked, the bot asks the user to wait for the push or use 「补看已更新」, and it does not record a request. An unbound user is asked to bind Bangumi first.
