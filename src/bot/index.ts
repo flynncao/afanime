@@ -2,8 +2,8 @@ import { GrammyError, HttpError } from 'grammy'
 import 'dotenv/config'
 import { ZonedDateTime } from '@js-joda/core'
 import db from '../databases/store.js'
-import { commandList } from '../constants/index.js'
 import registerCommandHandler from './command-handler.js'
+import { publishBotCommands } from './publish-commands.js'
 import Logger from '#root/utils/logger.js'
 import { createAllConversations } from '#root/middlewares/conversation.js'
 import { createAllMenus } from '#root/middlewares/menu.js'
@@ -24,7 +24,7 @@ export async function init() {
   registerCommandHandler()
   registerSubscribeCommands(bot, productionSubscribeDeps())
   registerFeedbackCommands(bot, { dir: config.feedbackDir })
-  await bot.api.setMyCommands(commandList)
+  await publishBotCommands(bot.api, config.adminChatIDs ?? [], config.groupChatID)
   db.clock ??= ZonedDateTime
   await db.AT.initRelations()
   await initCrons()

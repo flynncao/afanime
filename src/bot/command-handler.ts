@@ -22,10 +22,6 @@ export default function registerCommandHandler() {
     await handleStart(ctx, () => welcomeMessages[Math.floor(Math.random() * welcomeMessages.length)])
   })
 
-  bot.command('help', async (ctx) => {
-    ctx.reply('You wanna some help?')
-  })
-
   bot.command('create', async (ctx) => {
     await ctx.conversation.enter('createNewConversation')
   })
@@ -50,10 +46,6 @@ export default function registerCommandHandler() {
     const me = await bot.api.getMe()
     Logger.logInput(String(me))
     return ctx.reply(`<b>Hi!</b> <i>Welcome</i> to <a href="https://t.me/${me.username}">${me.first_name}</a><span class="tg-spoiler"> id:${me.id}</span>`, { parse_mode: 'HTML' })
-  })
-
-  bot.command('settings', async (ctx) => {
-    return ctx.reply('Settings')
   })
 
   bot.command('dashboard', async (ctx) => {
@@ -119,13 +111,6 @@ export default function registerCommandHandler() {
 
   bot.command('weeklytask', async (ctx: AnimeContext) => {
     animeJobs.updateAnimeLibraryMetaInfo(ctx)
-  })
-
-  bot.command('relation', async (ctx) => {
-    // TODO(feat): Development purpose only
-    // if (store.AT) {
-    //   console.log('AT', store.AT.getRelations())
-    // }
   })
 
   bot.command('schedule', async (ctx: AnimeContext) => {

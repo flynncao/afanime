@@ -1,7 +1,7 @@
 import type { Context, NextFunction } from 'grammy'
 import { config } from '@/config/index.js'
 /** Measures the response time of the bot, and logs it to `console` */
-const restrictedCommands = ['dashboard', 'settings', 'info', 'create', 'dailytask', 'getid', 'meta', 'dailytask', 'weeklytask', 'cron', 'relation', 'season']
+const restrictedCommands = ['dashboard', 'info', 'create', 'dailytask', 'getid', 'meta', 'dailytask', 'weeklytask', 'cron', 'season']
 export default async function authorization(
   ctx: Context,
   next: NextFunction,

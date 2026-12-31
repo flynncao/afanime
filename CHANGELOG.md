@@ -1,5 +1,9 @@
 # Changelog
 
+## User command menu hides unused and admin-only commands
+
+The default Telegram command menu now lists `/start`, `/about`, `/schedule`, `/bind`, `/subs`, `/unbind`, and `/feedback`. `/help`, `/settings`, `/menu`, and `/relation` are gone. Admin commands stay available to admins through chat and group-member command scopes, and they no longer appear for ordinary users.
+
 ## Weekly schedule is easier to read
 
 `/schedule` and the automatic schedule message now list only titles that are still airing. Suspended titles are omitted. Each weekday heading is bold, for example `🎬 周一`, and a blank line separates the days. Titles on the same day are ordered by the displayed `HH:mm` from `date_end`. The message uses HTML parse mode, and titles are escaped for HTML, so the headings render as bold in Telegram and the copied plain text keeps the day breaks and time order. The schedule data source and normal episode pushes are unchanged.
