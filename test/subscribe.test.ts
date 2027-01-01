@@ -4,6 +4,7 @@ import { Bot, session } from 'grammy'
 import { BangumiAuthError, createBangumiUserApi } from '../src/modules/subscribe/bangumi.ts'
 import { registerSubscribeCommands } from '../src/modules/subscribe/commands.ts'
 import { formatSubscriptionList, matchSeasonSubscriptions } from '../src/modules/subscribe/match.ts'
+import { STATUS } from '../src/types/index.ts'
 import {
   ASK_BIND,
   ASK_TOKEN,
@@ -84,7 +85,61 @@ it('current-season wish and doing titles split into tracked and untracked', () =
   assertReadableList(text)
   assert.equal(text.includes('上季动画'), false)
   assert.equal(text.includes('已看完'), false)
+  assert.equal(text.includes('仍在追更'), false)
   assert.equal(text.includes(TOKEN), false)
+})
+
+it('on 2027-01-01 the list shows tracked previous-season titles that are still airing', () => {
+  const winter = new Date('2026-12-31T16:00:00Z')
+  const autumnTracked = { id: 554779, name: 'Seitokai', name_cn: '学生会也有洞！', date: '2026-10-03', collectionType: 3 }
+  const autumnUntracked = { id: 600010, name: 'Untracked Fall', name_cn: '上季未追更', date: '2026-11-01', collectionType: 1 }
+  const autumnCompleted = { id: 600011, name: 'Done Fall', name_cn: '上季已完结', date: '2026-10-10', collectionType: 3 }
+  const autumnArchived = { id: 600012, name: 'Archived Fall', name_cn: '上季已归档', date: '2026-10-12', collectionType: 3 }
+  const summerTracked = { id: 600002, name: 'Old Show', name_cn: '上季动画', date: '2026-07-01', collectionType: 3 }
+  const winterTracked = { id: 700001, name: 'Winter Show', name_cn: '冬季新番', date: '2027-01-05', collectionType: 3 }
+  const match = matchSeasonSubscriptions(
+    [autumnTracked, autumnUntracked, autumnCompleted, autumnArchived, summerTracked, winterTracked],
+    [
+      { id: 554779, name_cn: '学生会也有洞！', status: STATUS.AIRED },
+      { id: 600011, name_cn: '上季已完结', status: STATUS.COMPLETED },
+      { id: 600012, name_cn: '上季已归档', status: STATUS.ARCHIVED },
+      { id: 600002, name_cn: '上季动画', status: STATUS.AIRED },
+      { id: 700001, name_cn: '冬季新番', status: STATUS.AIRED },
+    ],
+    winter,
+  )
+  assert.equal(match.season.label, '2027年冬季')
+  assert.deepEqual(match.tracked.map(item => item.id), [700001])
+  assert.deepEqual(match.untracked.map(item => item.id), [])
+  assert.deepEqual(match.previousTracked.map(item => item.id), [554779])
+  assert.deepEqual(match.previousDelivery.map(item => item.id).sort(), [554779, 600011])
+  const text = formatSubscriptionList(match, 'sai')
+  assert.equal(text.includes('2026年秋季 想看/在看，群里仍在追更 1 部：'), true)
+  assert.equal(text.includes('<a href="https://bgm.tv/subject/554779">学生会也有洞！</a>（在看）'), true)
+  assert.equal(text.includes('上季未追更'), false)
+  assert.equal(text.includes('上季已完结'), false)
+  assert.equal(text.includes('上季已归档'), false)
+  assert.equal(text.includes('上季动画'), false)
+  assert.equal(text.includes('冬季新番'), true)
+})
+
+it('the previous-season list section is omitted when no tracked title is still airing', () => {
+  const winter = new Date('2026-12-31T16:00:00Z')
+  const match = matchSeasonSubscriptions(
+    [
+      { id: 554779, name: 'Seitokai', name_cn: '学生会也有洞！', date: '2026-10-03', collectionType: 3 },
+      { id: 700001, name: 'Winter Show', name_cn: '冬季新番', date: '2027-01-05', collectionType: 1 },
+    ],
+    [
+      { id: 554779, name_cn: '学生会也有洞！', status: STATUS.COMPLETED },
+      { id: 700001, name_cn: '冬季新番', status: STATUS.AIRED },
+    ],
+    winter,
+  )
+  assert.deepEqual(match.previousTracked, [])
+  const text = formatSubscriptionList(match, 'sai')
+  assert.equal(text.includes('仍在追更'), false)
+  assert.equal(text.includes('学生会也有洞！'), false)
 })
 
 function visibleText(html: string): string {
@@ -121,8 +176,11 @@ it('subscription list links titles, escapes HTML, and keeps empty sections reada
 
   const escaped = formatSubscriptionList({
     season: match.season,
+    previousSeason: match.previousSeason,
     tracked: [{ id: 1, name: 'A&B', name_cn: 'A&B <C>', date: '2026-10-01', collectionType: 3 }],
     untracked: [{ id: 2, name: 'X>Y', name_cn: '', date: '2026-10-02', collectionType: 1 }],
+    previousTracked: [],
+    previousDelivery: [],
   }, 'sai&co')
   assert.equal(escaped.includes('已绑定 Bangumi：sai&amp;co'), true)
   assert.equal(escaped.includes('<a href="https://bgm.tv/subject/1">A&amp;B &lt;C&gt;</a>（在看）'), true)
@@ -132,8 +190,11 @@ it('subscription list links titles, escapes HTML, and keeps empty sections reada
 
   const empty = formatSubscriptionList({
     season: match.season,
+    previousSeason: match.previousSeason,
     tracked: [],
     untracked: [],
+    previousTracked: [],
+    previousDelivery: [],
   }, 'sai')
   assert.equal(empty.includes('群里正在追更 0 部：'), true)
   assert.equal(empty.includes('群里还没有开始追更 0 部：'), true)
@@ -165,6 +226,41 @@ it('a token sent for a group chat is not stored', async () => {
   assert.equal(reply, PRIVATE_CHAT_ONLY)
   assert.equal(await api.store.get(USER_ID), null)
   assert.equal(reply.includes(TOKEN), false)
+})
+
+it('on 2027-01-01 /subs lists a still-airing previous-season tracked title and omits untracked ones', async () => {
+  const api = deps({
+    now: new Date('2026-12-31T16:00:00Z'),
+    bangumi: {
+      async me(token) {
+        if (token !== TOKEN)
+          throw new BangumiAuthError()
+        return { id: 7, username: 'sai', nickname: 'Sai' }
+      },
+      async collections(token) {
+        if (token !== TOKEN)
+          throw new BangumiAuthError()
+        return [
+          { id: 554779, name: 'Seitokai', name_cn: '学生会也有洞！', date: '2026-10-03', collectionType: 3 },
+          { id: 600010, name: 'Untracked Fall', name_cn: '上季未追更', date: '2026-11-01', collectionType: 1 },
+        ]
+      },
+    },
+    tracked: async () => [{ id: 554779, name_cn: '学生会也有洞！', status: STATUS.AIRED }],
+  })
+  await api.store.save({
+    telegramUserId: USER_ID,
+    telegramChatId: CHAT_ID,
+    bangumiUserId: 7,
+    bangumiUsername: 'sai',
+    accessToken: TOKEN,
+    boundAt: NOW,
+  })
+  const text = await listSubscriptions(api, privateActor)
+  assert.equal(text.includes('2026年秋季 想看/在看，群里仍在追更 1 部：'), true)
+  assert.equal(text.includes('学生会也有洞！'), true)
+  assert.equal(text.includes('上季未追更'), false)
+  assert.equal(text.includes('请求追更'), false)
 })
 
 it('listing again shows the same list and unbind removes the token', async () => {

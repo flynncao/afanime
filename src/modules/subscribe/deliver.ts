@@ -1,7 +1,7 @@
 import { BangumiAuthError } from './bangumi.js'
 import type { BangumiUserApi } from './bangumi.js'
 import type { StoredBangumiBinding } from './binding.js'
-import { matchSeasonSubscriptions } from './match.js'
+import { deliverySubjectIds, matchSeasonSubscriptions } from './match.js'
 import type { TrackedAnimeRef } from './match.js'
 import { safeErrorText } from './token.js'
 import { episodePushText, privateEpisodePushText, privateEpisodeSendOptions } from '#root/modules/anime/push-text.js'
@@ -119,9 +119,7 @@ export async function notifyBoundUsersOfPushes(
       continue
     }
 
-    const subscribed = new Set(
-      matchSeasonSubscriptions(collections, tracked, now).tracked.map(item => item.id),
-    )
+    const subscribed = deliverySubjectIds(matchSeasonSubscriptions(collections, tracked, now))
     const eligible = pushes.filter(push => subscribed.has(push.subjectId))
 
     for (const push of eligible) {

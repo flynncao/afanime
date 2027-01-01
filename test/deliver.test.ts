@@ -126,7 +126,7 @@ function deps(over: Partial<DeliverDeps> & {
   const sent = over.sent ?? []
   const ledger = (over.ledger as DeliveryLedger & { keys: Set<string> }) ?? memoryLedger()
   return {
-    now: NOW,
+    now: over.now ?? NOW,
     listBindings: over.listBindings ?? (() => bindings.list()),
     getBinding: over.getBinding ?? (id => bindings.get(id)),
     bangumi: over.bangumi ?? {
@@ -274,6 +274,137 @@ it('an untracked current-season title is not delivered', async () => {
   })
   await notifyBoundUsersOfPushes(pushes(), env)
   assert.deepEqual(env.sent, [])
+})
+
+const WINTER = new Date('2026-12-31T16:00:00Z')
+const AUTUMN_ID = 554779
+const SUMMER_ID = 600002
+const WINTER_ID = 700001
+
+function winterPush(subjectId: number, episodeId: number, episodeNum: number, link: string): SuccessfulGroupPush {
+  return {
+    subjectId,
+    episodeId,
+    pushEpisodeNum: episodeNum,
+    link,
+    text: episodePushText(link, episodeId),
+  }
+}
+
+function winterCollections(username: string) {
+  if (username !== 'sai') {
+    return [
+      { id: 600001, name: 'Wish Show', name_cn: '想看新番', date: '2027-01-08', collectionType: 1 },
+    ]
+  }
+  return [
+    { id: AUTUMN_ID, name: 'Seitokai', name_cn: '学生会也有洞！', date: '2026-10-03', collectionType: 3 },
+    { id: SUMMER_ID, name: 'Old Show', name_cn: '上季动画', date: '2026-07-01', collectionType: 3 },
+    { id: WINTER_ID, name: 'Winter Show', name_cn: '冬季新番', date: '2027-01-05', collectionType: 3 },
+  ]
+}
+
+function winterDeps(over: Partial<DeliverDeps> & {
+  bindings?: ReturnType<typeof memoryBindings>
+  sent?: { chatId: number, text: string, options: ReturnType<typeof privateEpisodeSendOptions> }[]
+} = {}) {
+  return deps({
+    now: WINTER,
+    bangumi: {
+      async me() {
+        return { id: 7, username: 'sai', nickname: 'Sai' }
+      },
+      async collections(token, username) {
+        if (token !== TOKEN)
+          throw new BangumiAuthError()
+        return winterCollections(username)
+      },
+    },
+    tracked: async () => [
+      { id: AUTUMN_ID, name_cn: '学生会也有洞！', status: STATUS.AIRED },
+      { id: SUMMER_ID, name_cn: '上季动画', status: STATUS.AIRED },
+      { id: WINTER_ID, name_cn: '冬季新番', status: STATUS.AIRED },
+    ],
+    ...over,
+  })
+}
+
+it('on 2027-01-01 a subscribed previous-season title is delivered privately once', async () => {
+  const env = winterDeps()
+  const push = winterPush(AUTUMN_ID, 9101, 12, 'https://t.me/AnimeNep/12')
+  await notifyBoundUsersOfPushes([push], env)
+  assert.deepEqual(env.sent, [
+    {
+      chatId: SUBSCRIBER_ID,
+      text: privateEpisodePushText('学生会也有洞！', 12, 'https://t.me/AnimeNep/12', 9101, AUTUMN_ID),
+      options: privateEpisodeSendOptions('https://t.me/AnimeNep/12'),
+    },
+  ])
+  env.sent.length = 0
+  await notifyBoundUsersOfPushes([push], env)
+  assert.deepEqual(env.sent, [])
+})
+
+it('on 2027-01-01 the final previous-season episode is delivered after that push completed the title', async () => {
+  const env = winterDeps({
+    tracked: async () => [
+      { id: AUTUMN_ID, name_cn: '学生会也有洞！', status: STATUS.COMPLETED },
+    ],
+  })
+  await notifyBoundUsersOfPushes([
+    winterPush(AUTUMN_ID, 9102, 13, 'https://t.me/AnimeNep/13'),
+  ], env)
+  assert.equal(env.sent.length, 1)
+  assert.equal(env.sent[0].text.includes('第 13 集'), true)
+})
+
+it('on 2027-01-01 current-season delivery still sends tracked winter titles', async () => {
+  const env = winterDeps()
+  await notifyBoundUsersOfPushes([
+    winterPush(WINTER_ID, 9201, 1, 'https://t.me/AnimeNep/w1'),
+  ], env)
+  assert.deepEqual(env.sent, [
+    {
+      chatId: SUBSCRIBER_ID,
+      text: privateEpisodePushText('冬季新番', 1, 'https://t.me/AnimeNep/w1', 9201, WINTER_ID),
+      options: privateEpisodeSendOptions('https://t.me/AnimeNep/w1'),
+    },
+  ])
+})
+
+it('on 2027-01-01 a summer title, an archived title, a non-subscriber, and a delivered episode send nothing new', async () => {
+  const summer = winterDeps()
+  await notifyBoundUsersOfPushes([
+    winterPush(SUMMER_ID, 9301, 12, 'https://t.me/AnimeNep/s12'),
+  ], summer)
+  assert.deepEqual(summer.sent, [])
+
+  const archived = winterDeps({
+    tracked: async () => [
+      { id: AUTUMN_ID, name_cn: '学生会也有洞！', status: STATUS.ARCHIVED },
+    ],
+  })
+  await notifyBoundUsersOfPushes([
+    winterPush(AUTUMN_ID, 9101, 12, 'https://t.me/AnimeNep/12'),
+  ], archived)
+  assert.deepEqual(archived.sent, [])
+
+  const other = winterDeps({
+    bindings: memoryBindings([
+      binding({ telegramUserId: OTHER_ID, telegramChatId: OTHER_ID, bangumiUsername: 'other' }),
+    ]),
+  })
+  await notifyBoundUsersOfPushes([
+    winterPush(AUTUMN_ID, 9101, 12, 'https://t.me/AnimeNep/12'),
+  ], other)
+  assert.deepEqual(other.sent, [])
+
+  const delivered = winterDeps()
+  const push = winterPush(AUTUMN_ID, 9101, 12, 'https://t.me/AnimeNep/12')
+  await notifyBoundUsersOfPushes([push], delivered)
+  delivered.sent.length = 0
+  await notifyBoundUsersOfPushes([push], delivered)
+  assert.deepEqual(delivered.sent, [])
 })
 
 function episode(id: number, sort: number, pushed = false) {
