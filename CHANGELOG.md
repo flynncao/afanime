@@ -1,5 +1,11 @@
 # Changelog
 
+## Previous-season private delivery after a season change
+
+Daily private delivery now also sends successful group pushes of tracked titles from the immediately previous season when the bound user marked them wish or doing. Archived titles are skipped. A title that this push just completed still delivers the final episode. Titles older than the immediately previous season are not included.
+
+「我的订阅」 and `/subs` show a separate section for those previous-season tracked titles that are still unaired or airing, and only when at least one such title exists. Untracked previous-season titles are not listed, and they do not get 「请求追更」 buttons. 「补看已更新」 includes the same previous-season titles, using the existing contiguous catch-up rules and delivery ledger. Current-season matching, group pushes, and request eligibility are unchanged.
+
 ## User command menu hides unused and admin-only commands
 
 The default Telegram command menu now lists `/start`, `/about`, `/schedule`, `/bind`, `/subs`, `/unbind`, and `/feedback`. `/help`, `/settings`, `/menu`, and `/relation` are gone. Admin commands stay available to admins through chat and group-member command scopes, and they no longer appear for ordinary users.

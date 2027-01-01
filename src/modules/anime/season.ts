@@ -113,6 +113,15 @@ export function seasonWindow(date: Date): SeasonWindow {
   }
 }
 
+export function previousSeasonWindow(date: Date): SeasonWindow {
+  const current = seasonWindow(date)
+  const year = Number(current.start.slice(0, 4))
+  const month = Number(current.start.slice(5, 7))
+  const prevStartMonth = month === 1 ? 10 : month - 3
+  const prevYear = month === 1 ? year - 1 : year
+  return seasonWindow(new Date(Date.UTC(prevYear, prevStartMonth - 1, 15, 4, 0, 0)))
+}
+
 export function normalizeLimit(value: number | undefined): number {
   if (!value || !Number.isInteger(value) || value < 1)
     return DEFAULT_SEASON_LIMIT

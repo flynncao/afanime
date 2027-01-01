@@ -22,6 +22,7 @@ export interface CatchUpEpisodeSlot {
 export interface CatchUpAnimeRow {
   id: number
   name_cn?: string
+  status?: number
   current_episode?: number
   eps?: number
   episodes?: CatchUpEpisodeSlot[]
@@ -97,7 +98,7 @@ export async function catchUpBoundUser(deps: SubscribeDeps, actor: ChatActor): P
     const match = matchSeasonSubscriptions(collections, rows, deps.now ?? new Date())
     const byId = new Map(rows.map(row => [row.id, row]))
     let sent = 0
-    for (const item of match.tracked) {
+    for (const item of [...match.tracked, ...match.previousTracked]) {
       const anime = byId.get(item.id)
       if (!anime)
         continue

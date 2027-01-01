@@ -4,6 +4,7 @@ import { STATUS } from '../src/types/index.ts'
 import {
   formatProvisionReport,
   normalizeLimit,
+  previousSeasonWindow,
   provisionSeasonal,
   seasonSearchBody,
   seasonWindow,
@@ -72,6 +73,11 @@ it('fall 2026 heat search is the current season window', () => {
   assert.equal(window.end, '2027-01-01')
   assert.equal(seasonWindow(new Date('2026-04-01T00:00:00Z')).label, '2026年春季')
   assert.equal(seasonWindow(new Date('2026-12-31T16:00:00Z')).start, '2027-01-01')
+  const previous = previousSeasonWindow(new Date('2026-12-31T16:00:00Z'))
+  assert.equal(previous.label, '2026年秋季')
+  assert.equal(previous.start, '2026-10-01')
+  assert.equal(previous.end, '2027-01-01')
+  assert.equal(previousSeasonWindow(NOW).label, '2026年夏季')
   const body = seasonSearchBody(window)
   assert.equal(body.sort, 'heat')
   assert.deepEqual(body.filter.type, [2])

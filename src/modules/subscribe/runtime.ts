@@ -35,13 +35,14 @@ export function productionSubscribeDeps(): SubscribeDeps {
     bangumi: bangumiUserApi,
     tracked: async () => {
       const rows = await readAnimes()
-      return rows.map(row => ({ id: row.id, name_cn: row.name_cn }))
+      return rows.map(row => ({ id: row.id, name_cn: row.name_cn, status: row.status }))
     },
     catchUpAnime: async () => {
       const rows = await readAnimes()
       return rows.map(row => ({
         id: row.id,
         name_cn: row.name_cn,
+        status: row.status,
         current_episode: row.current_episode,
         eps: row.eps,
         episodes: (row.episodes || []).map(episode => ({
@@ -71,7 +72,7 @@ export function productionDeliverDeps(): DeliverDeps {
     bangumi: bangumiUserApi,
     tracked: async () => {
       const rows = await readAnimes()
-      return rows.map(row => ({ id: row.id, name_cn: row.name_cn }))
+      return rows.map(row => ({ id: row.id, name_cn: row.name_cn, status: row.status }))
     },
     ledger: {
       has: hasBangumiEpisodeDelivery,

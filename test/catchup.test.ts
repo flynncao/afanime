@@ -11,6 +11,7 @@ import type { CatchUpAnimeRow } from '../src/modules/subscribe/catchup.ts'
 import type { DeliveryLedger } from '../src/modules/subscribe/deliver.ts'
 import type { BindingStore, SubscribeDeps } from '../src/modules/subscribe/service.ts'
 import type { StoredBangumiBinding } from '../src/modules/subscribe/binding.ts'
+import { STATUS } from '../src/types/index.ts'
 import type { SessionData } from '../src/types/index.ts'
 
 const NOW = new Date('2026-12-19T03:00:00Z')
@@ -114,7 +115,7 @@ function deps(over: Partial<SubscribeDeps> & {
         return collections()
       },
     },
-    tracked: async () => rows.map(row => ({ id: row.id, name_cn: row.name_cn })),
+    tracked: async () => rows.map(row => ({ id: row.id, name_cn: row.name_cn, status: row.status })),
     catchUpAnime: async () => rows,
     ledger,
     sendPrivate: over.sendPrivate ?? (async (chatId, text, options) => {
@@ -237,6 +238,71 @@ it('an untracked current-season title is not included in catch-up', async () => 
   assert.equal(api.sent.length, 3)
   assert.equal(api.sent.every(item => item.text.includes(TITLE)), true)
   assert.equal(api.sent.some(item => item.text.includes('想看新番')), false)
+})
+
+const WINTER = new Date('2026-12-31T16:00:00Z')
+const AUTUMN_CATCH_ID = 554779
+const SUMMER_CATCH_ID = 600002
+const COMPLETED_CATCH_ID = 600011
+
+it('on 2027-01-01 catch-up includes still-airing previous-season titles without duplicates or skipped episodes', async () => {
+  const autumn = animeRow({
+    id: AUTUMN_CATCH_ID,
+    name_cn: TITLE,
+    status: STATUS.AIRED,
+    current_episode: 3,
+    episodes: [
+      episode(9001, 'https://t.me/AnimeNep/1'),
+      episode(9002, ''),
+      episode(9003, 'https://t.me/AnimeNep/3'),
+    ],
+  })
+  const completed = animeRow({
+    id: COMPLETED_CATCH_ID,
+    name_cn: '上季已完结',
+    status: STATUS.COMPLETED,
+    current_episode: 2,
+    episodes: [
+      episode(8001, 'https://t.me/AnimeNep/c1'),
+      episode(8002, 'https://t.me/AnimeNep/c2'),
+    ],
+  })
+  const summer = animeRow({
+    id: SUMMER_CATCH_ID,
+    name_cn: '上季动画',
+    status: STATUS.AIRED,
+    current_episode: 1,
+    episodes: [episode(7001, 'https://t.me/AnimeNep/old1')],
+  })
+  const api = deps({
+    now: WINTER,
+    rows: [autumn, completed, summer],
+    bangumi: {
+      async me(token) {
+        if (token !== TOKEN)
+          throw new BangumiAuthError()
+        return { id: 7, username: 'sai', nickname: 'Sai' }
+      },
+      async collections(token) {
+        if (token !== TOKEN)
+          throw new BangumiAuthError()
+        return [
+          { id: AUTUMN_CATCH_ID, name: 'Seitokai', name_cn: TITLE, date: '2026-10-03', collectionType: 3 },
+          { id: COMPLETED_CATCH_ID, name: 'Done Fall', name_cn: '上季已完结', date: '2026-10-10', collectionType: 3 },
+          { id: SUMMER_CATCH_ID, name: 'Old Show', name_cn: '上季动画', date: '2026-07-01', collectionType: 3 },
+        ]
+      },
+    },
+  })
+  await api.store.save(binding())
+  const reply = await catchUpBoundUser(api, privateActor)
+  assert.equal(reply, '')
+  assert.deepEqual(api.sent, [
+    privatePush(1, 9001, 'https://t.me/AnimeNep/1'),
+  ])
+  api.sent.length = 0
+  assert.equal(await catchUpBoundUser(api, privateActor), NOTHING_TO_CATCH_UP)
+  assert.deepEqual(api.sent, [])
 })
 
 async function withBot(api: ReturnType<typeof deps>, run: (bot: Bot, sent: {
