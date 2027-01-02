@@ -2,7 +2,7 @@
 
 ## Catch-up skips Bangumi-watched episodes and /subs links the next group message
 
-「补看已更新」 now skips episodes the bound user has already marked watched on Bangumi (`ep_status`). If `ep_status` is 5 and episodes 1–8 are already pushed, catch-up sends only episodes 6–8 that are not already in the private delivery ledger. Contiguous catch-up still stops before a missing public link. Catch-up also covers the same non-archived tracked titles shown in `/subs`, including earlier-season and completed titles that remain in Bangumi wish or doing.
+「补看已更新」 now skips episodes the bound user has already marked watched on Bangumi (`ep_status`). Bangumi `ep_status` is the watched count for that season, so the first catch-up episode is the season start plus `ep_status`. If `ep_status` is 5 and episodes 1–8 are already pushed, catch-up sends only episodes 6–8 that are not already in the private delivery ledger. A sequel that starts at episode 13 with `ep_status` 5 sends from episode 18. Contiguous catch-up still stops before a missing public link. Catch-up also covers the same non-archived tracked titles shown in `/subs`, including earlier-season and completed titles that remain in Bangumi wish or doing.
 
 When the group pushes an episode, the bot stores that Telegram message id on the episode. `/subs` and 「我的订阅」 then render 「下一集可看第 N 集」 as a link to that group message. Historical episodes without a stored message id fall back to the anime topic. If neither a supergroup id nor a topic is available, the line stays plain text. 「下一集未更新」 stays plain text.
 

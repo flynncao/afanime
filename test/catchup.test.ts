@@ -374,6 +374,38 @@ it('catch-up sends nothing when Bangumi progress already covers every pushed epi
   assert.deepEqual(api.sent, [])
 })
 
+it('catch-up on a sequel starting at episode 13 skips watched counts, not absolute episode numbers', async () => {
+  const sequelTitle = '续作动画'
+  const api = deps({
+    rows: [animeRow({
+      name_cn: sequelTitle,
+      eps: 13,
+      current_episode: 20,
+      episodes: Array.from({ length: 8 }, (_, index) => episode(9101 + index, `https://t.me/AnimeNep/${13 + index}`)),
+    })],
+    bangumi: {
+      async me(token) {
+        if (token !== TOKEN)
+          throw new BangumiAuthError()
+        return { id: 7, username: 'sai', nickname: 'Sai' }
+      },
+      async collections(token) {
+        if (token !== TOKEN)
+          throw new BangumiAuthError()
+        return [{ id: SUBJECT_ID, name: 'Sequel', name_cn: sequelTitle, date: '2026-10-03', collectionType: 3, epStatus: 5 }]
+      },
+    },
+  })
+  await api.store.save(binding())
+  const reply = await catchUpBoundUser(api, privateActor)
+  assert.equal(reply, '')
+  assert.deepEqual(api.sent.map(item => item.text), [
+    privateEpisodePushText(sequelTitle, 18, 'https://t.me/AnimeNep/18', 9106, SUBJECT_ID),
+    privateEpisodePushText(sequelTitle, 19, 'https://t.me/AnimeNep/19', 9107, SUBJECT_ID),
+    privateEpisodePushText(sequelTitle, 20, 'https://t.me/AnimeNep/20', 9108, SUBJECT_ID),
+  ])
+})
+
 it('catch-up still stops before a gap after skipping Bangumi-watched episodes', async () => {
   const api = deps({
     rows: [animeRow({

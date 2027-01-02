@@ -104,9 +104,11 @@ export async function catchUpBoundUser(deps: SubscribeDeps, actor: ChatActor): P
       const anime = byId.get(item.id)
       if (!anime)
         continue
-      const epStatus = item.epStatus ?? 0
+      const rawStatus = Number(item.epStatus)
+      const epStatus = Number.isFinite(rawStatus) ? Math.max(0, Math.floor(rawStatus)) : 0
+      const firstUnwatched = seasonStart(anime.eps) + epStatus
       for (const episode of contiguousCatchUpEpisodes(anime)) {
-        if (episode.episodeNum <= epStatus)
+        if (episode.episodeNum < firstUnwatched)
           continue
         const live = await deps.store.get(binding.telegramUserId)
         if (!live)
