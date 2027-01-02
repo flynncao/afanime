@@ -1,5 +1,9 @@
 # Changelog
 
+## Private chat can search Bangumi anime
+
+A private `/search 关键词` looks up public Bangumi anime, skips NSFW titles, and shows up to five results as buttons with the title and year. Choosing a result opens a card with the Chinese title, air date, Bangumi rating when present, synopsis, Bangumi link, and whether the group currently tracks that title. A Chinese synopsis that is followed by `[简介原文]` keeps only the Chinese part. 「搜索番剧」 on the private menu asks for the name, and `/exit` cancels. Group `/search` asks the user to continue in private chat. Binding and feedback still work after leaving search.
+
 ## Previous-season private delivery after a season change
 
 Daily private delivery now also sends successful group pushes of tracked titles from the immediately previous season when the bound user marked them wish or doing. Archived titles are skipped. A title that this push just completed still delivers the final episode. Titles older than the immediately previous season are not included.

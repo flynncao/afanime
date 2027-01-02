@@ -1,5 +1,6 @@
 import type { Bot } from 'grammy'
 import { appendFeedback, displayNameFrom } from './store.js'
+import { clearPrivateWaits } from '#root/modules/subscribe/private-input.js'
 import type { AnimeContext } from '#root/types/index.js'
 import Logger from '#root/utils/logger.js'
 
@@ -32,14 +33,13 @@ export function registerFeedbackCommands(bot: Bot<AnimeContext>, deps: FeedbackD
       await ctx.reply(FEEDBACK_PRIVATE_ONLY)
       return
     }
-    ctx.session.awaitingBangumiToken = false
+    clearPrivateWaits(ctx.session)
     const text = String(ctx.match ?? '').trim()
     if (!text) {
       ctx.session.awaitingFeedback = true
       await ctx.reply(ASK_FEEDBACK)
       return
     }
-    ctx.session.awaitingFeedback = false
     await storeAndReply(ctx, deps, text)
   })
 
@@ -54,11 +54,11 @@ export function registerFeedbackCommands(bot: Bot<AnimeContext>, deps: FeedbackD
     }
     const text = ctx.message.text
     if (text.startsWith('/')) {
-      ctx.session.awaitingFeedback = false
+      clearPrivateWaits(ctx.session)
       await next()
       return
     }
-    ctx.session.awaitingFeedback = false
+    clearPrivateWaits(ctx.session)
     await storeAndReply(ctx, deps, text)
   })
 
