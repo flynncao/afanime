@@ -457,7 +457,11 @@ async function pushTwoEpisodes(failOnEpisode?: number) {
   } as typeof store.bot
   const originalUpdate = AnimeModel.updateOne.bind(AnimeModel)
   const originalFindOne = AnimeModel.findOne.bind(AnimeModel)
-  AnimeModel.updateOne = (async () => ({ acknowledged: true })) as typeof AnimeModel.updateOne
+  const updates: { episodes?: { groupMessageId?: number, pushed?: boolean }[] }[] = []
+  AnimeModel.updateOne = (async (_query: unknown, update: { episodes?: { groupMessageId?: number, pushed?: boolean }[] }) => {
+    updates.push(update)
+    return { acknowledged: true }
+  }) as typeof AnimeModel.updateOne
   AnimeModel.findOne = (async () => row) as typeof AnimeModel.findOne
   try {
     const action = await loadAndPlan(row.id, {
@@ -489,7 +493,7 @@ async function pushTwoEpisodes(failOnEpisode?: number) {
       },
     })
     await handleAnimeResolve(action)
-    return { groupTexts, groupMarkups, recorded: takeDailyPushRun() }
+    return { groupTexts, groupMarkups, recorded: takeDailyPushRun(), updates }
   }
   finally {
     AnimeModel.updateOne = originalUpdate
@@ -500,13 +504,17 @@ async function pushTwoEpisodes(failOnEpisode?: number) {
 
 it('the daily run records only episodes the group push sent successfully, in order', async () => {
   beginDailyPushRun()
-  const { groupTexts, groupMarkups, recorded } = await pushTwoEpisodes()
+  const { groupTexts, groupMarkups, recorded, updates } = await pushTwoEpisodes()
   assert.deepEqual(groupTexts, [
     episodePushText('https://t.me/AnimeNep/5', 1005),
     episodePushText('https://t.me/AnimeNep/6', 1006),
   ])
   assert.deepEqual(recorded.map(item => item.pushEpisodeNum), [5, 6])
   assert.deepEqual(recorded.map(item => item.text), groupTexts)
+  assert.equal(updates[0]?.episodes?.[4]?.groupMessageId, 1)
+  assert.equal(updates[0]?.episodes?.[4]?.pushed, true)
+  assert.equal(updates[1]?.episodes?.[5]?.groupMessageId, 2)
+  assert.equal(updates[1]?.episodes?.[5]?.pushed, true)
   const first = groupMarkups[0] as { inline_keyboard?: { text?: string, callback_data?: string }[][] }
   const second = groupMarkups[1] as { inline_keyboard?: { text?: string, callback_data?: string }[][] }
   assert.equal(first.inline_keyboard?.[0]?.[0]?.text, '✅ 标记第 5 集看过')

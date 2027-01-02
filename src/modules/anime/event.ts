@@ -13,7 +13,7 @@ export const AcronymMap = {
 }
 
 async function messenger(msg: string, otherConfig: { message_thread_id?: number, parse_mode?: string } = {}): Promise<any> {
-  await BotLogger.sendServerMessageAsync(msg, otherConfig, true)
+  return BotLogger.sendServerMessageAsync(msg, otherConfig, true)
 }
 
 async function titleFromDatabase(animeID: number): Promise<string> {
@@ -57,15 +57,17 @@ const handlers: {
       const msg = `「${animeTitle}」推送中！`
       if (ctx)
         await ctx.reply(msg)
+      let groupMessageId: number | undefined
       const result = await sendPushList(list, async (item) => {
-        await messenger(episodePushText(item.link, item.bangumiID), groupEpisodeSendOptions(
+        const sent = await messenger(episodePushText(item.link, item.bangumiID), groupEpisodeSendOptions(
           item.bangumiID,
           item.pushEpisodeNum,
           threadID ?? undefined,
         ))
+        groupMessageId = BotLogger.sentMessageId(sent)
         recordSuccessfulGroupPush(animeID, item)
       }, async (item) => {
-        const next = progressAfterSend(pending, item)
+        const next = progressAfterSend(pending, item, groupMessageId)
         await updateSingleAnimeQuick(animeID, next)
         pending.episodes = next.episodes
       })

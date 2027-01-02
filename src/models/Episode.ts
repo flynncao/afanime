@@ -18,4 +18,7 @@ export class Episode {
 
   @prop({ required: false, default: false })
   public pushed!: boolean
+
+  @prop({ required: false })
+  public groupMessageId?: number
 }
