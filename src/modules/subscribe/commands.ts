@@ -10,7 +10,7 @@ import {
   unbindBangumi,
 } from './service.js'
 import type { ChatActor, SubscribeDeps } from './service.js'
-import type { CollectionAnime } from './match.js'
+import type { CollectionAnime, NextWatch } from './match.js'
 import {
   CATCH_UP_CALLBACK,
   MENU_BIND,
@@ -22,6 +22,13 @@ import {
   replyPrivateStart,
   subscriptionListKeyboard,
 } from './private-chat.js'
+import {
+  handleNextWatchCallback,
+  handleWatchedCallback,
+  isWatchedDoneCallback,
+  parseNextCallback,
+  parseWatchedCallback,
+} from './watch.js'
 import { clearPrivateWaits } from './private-input.js'
 import { looksLikeAccessToken, normalizeAccessToken, redactSecret } from './token.js'
 import type { AnimeContext } from '#root/types/index.js'
@@ -49,26 +56,32 @@ function deletionNote(deleted: boolean): string {
   return deleted ? '' : '\n请删除刚才包含令牌的消息。'
 }
 
-function listReplyOptions(text: string, untracked: CollectionAnime[] = []) {
+function listReplyOptions(text: string, untracked: CollectionAnime[] = [], nextWatches: NextWatch[] = []) {
   const base = subscriptionListSendOptions(text)
   if (!base)
     return undefined
-  return { ...base, reply_markup: subscriptionListKeyboard(untracked) }
+  return { ...base, reply_markup: subscriptionListKeyboard(untracked, nextWatches) }
 }
 
-async function replySafe(ctx: AnimeContext, text: string, secret?: string, untracked: CollectionAnime[] = []) {
+async function replySafe(
+  ctx: AnimeContext,
+  text: string,
+  secret?: string,
+  untracked: CollectionAnime[] = [],
+  nextWatches: NextWatch[] = [],
+) {
   const safe = redactSecret(text, secret)
-  await ctx.reply(safe, listReplyOptions(text, untracked) ?? listReplyOptions(safe, untracked))
+  await ctx.reply(safe, listReplyOptions(text, untracked, nextWatches) ?? listReplyOptions(safe, untracked, nextWatches))
 }
 
 async function finishBind(ctx: AnimeContext, deps: SubscribeDeps, rawToken: string) {
   const token = normalizeAccessToken(rawToken)
   const deleted = token ? await tryDeleteMessage(ctx) : true
   const reply = await bindBangumi(deps, actorFrom(ctx), token)
-  const untracked = reply.startsWith(SUBSCRIPTION_LIST_PREFIX)
-    ? (await readSubscriptionView(deps, actorFrom(ctx))).untracked
-    : []
-  await replySafe(ctx, `${reply}${token ? deletionNote(deleted) : ''}`, token, untracked)
+  const view = reply.startsWith(SUBSCRIPTION_LIST_PREFIX)
+    ? await readSubscriptionView(deps, actorFrom(ctx))
+    : { untracked: [] as CollectionAnime[], nextWatches: [] as NextWatch[] }
+  await replySafe(ctx, `${reply}${token ? deletionNote(deleted) : ''}`, token, view.untracked, view.nextWatches)
 }
 
 async function handleBind(ctx: AnimeContext, deps: SubscribeDeps, rawArg: string) {
@@ -92,7 +105,7 @@ async function handleBind(ctx: AnimeContext, deps: SubscribeDeps, rawArg: string
 async function handleSubs(ctx: AnimeContext, deps: SubscribeDeps) {
   clearPrivateWaits(ctx.session)
   const view = await readSubscriptionView(deps, actorFrom(ctx))
-  await ctx.reply(view.text, listReplyOptions(view.text, view.untracked))
+  await ctx.reply(view.text, listReplyOptions(view.text, view.untracked, view.nextWatches))
 }
 
 async function handleTrackRequest(ctx: AnimeContext, deps: SubscribeDeps, subjectId: number) {
@@ -137,6 +150,29 @@ export function registerSubscribeCommands(bot: Bot<AnimeContext>, deps: Subscrib
     const subjectId = parseRequestCallback(ctx.callbackQuery.data)
     if (subjectId)
       await handleTrackRequest(ctx, deps, subjectId)
+  })
+
+  bot.callbackQuery(/^ep-next:\d+$/, async (ctx) => {
+    const episodeId = parseNextCallback(ctx.callbackQuery.data)
+    if (!episodeId) {
+      await ctx.answerCallbackQuery()
+      return
+    }
+    await handleNextWatchCallback(ctx, deps, actorFrom(ctx), episodeId)
+  })
+
+  bot.callbackQuery(/^ep-watched:\d+$/, async (ctx) => {
+    const episodeId = parseWatchedCallback(ctx.callbackQuery.data)
+    if (!episodeId) {
+      await ctx.answerCallbackQuery()
+      return
+    }
+    await handleWatchedCallback(ctx, deps, episodeId)
+  })
+
+  bot.callbackQuery('ep-watched-done', async (ctx) => {
+    if (isWatchedDoneCallback(ctx.callbackQuery.data))
+      await ctx.answerCallbackQuery()
   })
 
   bot.on('message:text', async (ctx, next) => {

@@ -142,7 +142,7 @@ function privatePush() {
   return {
     chatId: CHAT_ID,
     text: privateEpisodePushText(UNTRACKED_TITLE, 1, 'https://t.me/AnimeNep/11', 9101, UNTRACKED_ID),
-    options: privateEpisodeSendOptions('https://t.me/AnimeNep/11'),
+    options: privateEpisodeSendOptions('https://t.me/AnimeNep/11', 9101, 1),
   }
 }
 

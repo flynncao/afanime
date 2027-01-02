@@ -1,5 +1,5 @@
 import { progressAfterSend } from './progress.js'
-import { episodePushText } from './push-text.js'
+import { episodePushText, groupEpisodeSendOptions } from './push-text.js'
 import { sendPushList } from './send-plan.js'
 import { recordSuccessfulGroupPush } from '#root/modules/subscribe/deliver.js'
 import BotLogger from '#root/bot/logger.js'
@@ -58,10 +58,11 @@ const handlers: {
       if (ctx)
         await ctx.reply(msg)
       const result = await sendPushList(list, async (item) => {
-        await messenger(episodePushText(item.link, item.bangumiID), {
-          message_thread_id: threadID ?? undefined,
-          parse_mode: 'HTML',
-        })
+        await messenger(episodePushText(item.link, item.bangumiID), groupEpisodeSendOptions(
+          item.bangumiID,
+          item.pushEpisodeNum,
+          threadID ?? undefined,
+        ))
         recordSuccessfulGroupPush(animeID, item)
       }, async (item) => {
         const next = progressAfterSend(pending, item)

@@ -1,6 +1,7 @@
 import { escapeHtml } from '#root/modules/anime/push-text.js'
 import { displayName, previousSeasonWindow, seasonWindow } from '#root/modules/anime/season.js'
 import type { SeasonWindow } from '#root/modules/anime/season.js'
+import { isPublicEpisodeHit } from '#root/modules/anime/public-channel.js'
 import { STATUS } from '#root/types/index.js'
 
 export const COLLECTION_WISH = 1
@@ -12,12 +13,36 @@ export interface CollectionAnime {
   name_cn: string
   date?: string
   collectionType: number
+  epStatus?: number
+  totalEpisodes?: number
 }
 
 export interface TrackedAnimeRef {
   id: number
   name_cn?: string
   status?: number
+}
+
+export interface WatchEpisodeSlot {
+  id: number
+  videoLink?: string
+}
+
+export interface WatchAnimeRow {
+  id: number
+  name_cn?: string
+  status?: number
+  current_episode?: number
+  eps?: number
+  episodes?: WatchEpisodeSlot[]
+}
+
+export interface NextWatch {
+  subjectId: number
+  title: string
+  episodeNum: number
+  episodeId: number
+  link: string
 }
 
 export interface SubscriptionMatch {
@@ -27,6 +52,8 @@ export interface SubscriptionMatch {
   untracked: CollectionAnime[]
   previousTracked: CollectionAnime[]
   previousDelivery: CollectionAnime[]
+  listedTracked: CollectionAnime[]
+  listedEarlier: CollectionAnime[]
 }
 
 export function airDay(date: string | undefined): string | null {
@@ -73,6 +100,32 @@ function isUnairedOrAiring(status: number | undefined): boolean {
   return status === undefined || status === STATUS.UNAIRED || status === STATUS.AIRED
 }
 
+function isListedTracked(item: CollectionAnime, trackedById: Map<number, TrackedAnimeRef>): boolean {
+  if (!isWishOrDoing(item.collectionType))
+    return false
+  const row = trackedById.get(item.id)
+  if (!row)
+    return false
+  return !isArchived(row.status)
+}
+
+function collectListedTracked(
+  collections: CollectionAnime[],
+  trackedById: Map<number, TrackedAnimeRef>,
+): CollectionAnime[] {
+  const seen = new Set<number>()
+  const titles: CollectionAnime[] = []
+  for (const item of collections) {
+    if (!isListedTracked(item, trackedById))
+      continue
+    if (seen.has(item.id))
+      continue
+    seen.add(item.id)
+    titles.push(item)
+  }
+  return titles
+}
+
 export function matchSeasonSubscriptions(
   collections: CollectionAnime[],
   tracked: TrackedAnimeRef[],
@@ -83,6 +136,9 @@ export function matchSeasonSubscriptions(
   const trackedById = new Map(tracked.map(row => [row.id, row]))
   const current = collectSeasonTitles(collections, season)
   const previous = collectSeasonTitles(collections, previousSeason).filter(item => trackedById.has(item.id))
+  const listed = collectListedTracked(collections, trackedById)
+  const listedTracked = listed.filter(item => belongsToSeason(item.date, season))
+  const listedIds = new Set(listedTracked.map(item => item.id))
   return {
     season,
     previousSeason,
@@ -90,6 +146,8 @@ export function matchSeasonSubscriptions(
     untracked: current.filter(item => !trackedById.has(item.id)),
     previousTracked: previous.filter(item => isUnairedOrAiring(trackedById.get(item.id)?.status)),
     previousDelivery: previous.filter(item => !isArchived(trackedById.get(item.id)?.status)),
+    listedTracked,
+    listedEarlier: listed.filter(item => !listedIds.has(item.id)),
   }
 }
 
@@ -106,33 +164,108 @@ function collectionLabel(collectionType: number): string {
   return collectionType === COLLECTION_WISH ? '想看' : '在看'
 }
 
-function lineFor(item: CollectionAnime): string {
+export function watchedCount(item: CollectionAnime): number {
+  const count = Number(item.epStatus)
+  return Number.isInteger(count) && count > 0 ? count : 0
+}
+
+export function progressLabel(item: CollectionAnime): string {
+  const watched = watchedCount(item)
+  if (watched <= 0)
+    return '未看'
+  if (item.totalEpisodes && item.totalEpisodes > 0)
+    return `已看 ${watched}/${item.totalEpisodes} 集`
+  return `看到第 ${watched} 集`
+}
+
+function seasonStart(eps: number | undefined): number {
+  return eps && eps > 0 ? eps : 1
+}
+
+export function nextWatchFor(item: CollectionAnime, anime: WatchAnimeRow | undefined): NextWatch | null {
+  if (!anime)
+    return null
+  const start = seasonStart(anime.eps)
+  const episodeNum = start + watchedCount(item)
+  const current = anime.current_episode ?? 0
+  if (episodeNum > current)
+    return null
+  const slot = (anime.episodes ?? [])[episodeNum - start]
+  const link = slot?.videoLink || ''
+  if (!slot || !Number.isInteger(slot.id) || slot.id <= 0 || !isPublicEpisodeHit({ link }))
+    return null
+  return {
+    subjectId: item.id,
+    title: displayName(item) || (anime.name_cn || '').trim(),
+    episodeNum,
+    episodeId: slot.id,
+    link,
+  }
+}
+
+export function nextWatchesFor(
+  match: SubscriptionMatch,
+  animeRows: WatchAnimeRow[],
+): NextWatch[] {
+  const byId = new Map(animeRows.map(row => [row.id, row]))
+  const watches: NextWatch[] = []
+  for (const item of [...match.listedTracked, ...match.listedEarlier]) {
+    const next = nextWatchFor(item, byId.get(item.id))
+    if (next)
+      watches.push(next)
+  }
+  return watches
+}
+
+function lineFor(
+  item: CollectionAnime,
+  trackedById: Map<number, TrackedAnimeRef>,
+  animeById: Map<number, WatchAnimeRow>,
+  showWatch: boolean,
+): string {
   const title = escapeHtml(displayName(item))
-  return `- <a href="https://bgm.tv/subject/${item.id}">${title}</a>（${collectionLabel(item.collectionType)}）`
+  const parts = [collectionLabel(item.collectionType)]
+  if (showWatch) {
+    parts.push(progressLabel(item))
+    if (trackedById.get(item.id)?.status === STATUS.COMPLETED)
+      parts.push('已完结')
+    const next = nextWatchFor(item, animeById.get(item.id))
+    parts.push(next ? `下一集可看第 ${next.episodeNum} 集` : '下一集未更新')
+  }
+  return `- <a href="https://bgm.tv/subject/${item.id}">${title}</a>（${parts.join('，')}）`
 }
 
 export function subscriptionListSendOptions(text: string) {
   return text.startsWith(SUBSCRIPTION_LIST_PREFIX) ? { parse_mode: 'HTML' as const } : undefined
 }
 
-export function formatSubscriptionList(match: SubscriptionMatch, username: string): string {
+export function formatSubscriptionList(
+  match: SubscriptionMatch,
+  username: string,
+  tracked: TrackedAnimeRef[] = [],
+  animeRows: WatchAnimeRow[] = [],
+): string {
+  const trackedById = new Map(tracked.map(row => [row.id, row]))
+  const animeById = new Map(animeRows.map(row => [row.id, row]))
+  const listedTracked = match.listedTracked
+  const listedEarlier = match.listedEarlier
   const lines = [
     `${SUBSCRIPTION_LIST_PREFIX}${escapeHtml(username)}`,
-    `${escapeHtml(match.season.label)} 想看/在看，群里正在追更 ${match.tracked.length} 部：`,
+    `${escapeHtml(match.season.label)} 想看/在看，群里正在追更 ${listedTracked.length} 部：`,
   ]
-  if (match.tracked.length === 0)
+  if (listedTracked.length === 0)
     lines.push('- （无）')
-  for (const item of match.tracked)
-    lines.push(lineFor(item))
+  for (const item of listedTracked)
+    lines.push(lineFor(item, trackedById, animeById, true))
   lines.push(`本季想看/在看，群里还没有开始追更 ${match.untracked.length} 部：`)
   if (match.untracked.length === 0)
     lines.push('- （无）')
   for (const item of match.untracked)
-    lines.push(lineFor(item))
-  if (match.previousTracked.length > 0) {
-    lines.push(`${escapeHtml(match.previousSeason.label)} 想看/在看，群里仍在追更 ${match.previousTracked.length} 部：`)
-    for (const item of match.previousTracked)
-      lines.push(lineFor(item))
+    lines.push(lineFor(item, trackedById, animeById, false))
+  if (listedEarlier.length > 0) {
+    lines.push(`更早季或已完结、仍在想看/在看 ${listedEarlier.length} 部：`)
+    for (const item of listedEarlier)
+      lines.push(lineFor(item, trackedById, animeById, true))
   }
   lines.push('再看一次点「我的订阅」。解除绑定点「解除绑定」。')
   return lines.join('\n')

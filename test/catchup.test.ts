@@ -134,7 +134,7 @@ function privatePush(episodeNum: number, episodeId: number, link: string) {
   return {
     chatId: CHAT_ID,
     text: privateEpisodePushText(TITLE, episodeNum, link, episodeId, SUBJECT_ID),
-    options: privateEpisodeSendOptions(link),
+    options: privateEpisodeSendOptions(link, episodeId, episodeNum),
   }
 }
 

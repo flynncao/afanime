@@ -3,8 +3,8 @@ import { BangumiAuthError } from './bangumi.js'
 import type { BindingStore, StoredBangumiBinding } from './binding.js'
 import type { CatchUpAnimeRow } from './catchup.js'
 import type { DeliveryLedger, PrivateSendOptions } from './deliver.js'
-import { formatSubscriptionList, matchSeasonSubscriptions } from './match.js'
-import type { CollectionAnime, TrackedAnimeRef } from './match.js'
+import { formatSubscriptionList, matchSeasonSubscriptions, nextWatchesFor } from './match.js'
+import type { CollectionAnime, NextWatch, TrackedAnimeRef } from './match.js'
 import type { TrackRequestStore } from './request.js'
 import { ASK_TOKEN } from './private-chat.js'
 import { normalizeAccessToken, redactSecret, safeErrorText } from './token.js'
@@ -35,6 +35,7 @@ export interface SubscribeDeps {
 export interface SubscriptionView {
   text: string
   untracked: CollectionAnime[]
+  nextWatches: NextWatch[]
 }
 
 export interface ChatActor {
@@ -47,10 +48,18 @@ function isPrivate(actor: ChatActor): boolean {
   return actor.chatType === 'private' && Number.isInteger(actor.telegramUserId) && Number.isInteger(actor.telegramChatId)
 }
 
+async function loadAnimeRows(deps: SubscribeDeps): Promise<CatchUpAnimeRow[]> {
+  if (!deps.catchUpAnime)
+    return []
+  return deps.catchUpAnime()
+}
+
 async function loadMatch(deps: SubscribeDeps, binding: StoredBangumiBinding) {
   const collections: CollectionAnime[] = await deps.bangumi.collections(binding.accessToken, binding.bangumiUsername)
   const tracked = await deps.tracked()
-  return matchSeasonSubscriptions(collections, tracked, deps.now ?? new Date())
+  const animeRows = await loadAnimeRows(deps)
+  const match = matchSeasonSubscriptions(collections, tracked, deps.now ?? new Date())
+  return { match, tracked, animeRows }
 }
 
 export async function bindBangumi(deps: SubscribeDeps, actor: ChatActor, rawToken: string): Promise<string> {
@@ -70,9 +79,10 @@ export async function bindBangumi(deps: SubscribeDeps, actor: ChatActor, rawToke
       accessToken: token,
       boundAt: deps.now ?? new Date(),
     }
-    const match = matchSeasonSubscriptions(collections, await deps.tracked(), deps.now ?? new Date())
+    const tracked = await deps.tracked()
+    const match = matchSeasonSubscriptions(collections, tracked, deps.now ?? new Date())
     await deps.store.save(binding)
-    return redactSecret(formatSubscriptionList(match, me.username), token)
+    return redactSecret(formatSubscriptionList(match, me.username, tracked, await loadAnimeRows(deps)), token)
   }
   catch (error) {
     if (error instanceof BangumiAuthError)
@@ -83,23 +93,25 @@ export async function bindBangumi(deps: SubscribeDeps, actor: ChatActor, rawToke
 
 export async function readSubscriptionView(deps: SubscribeDeps, actor: ChatActor): Promise<SubscriptionView> {
   if (!isPrivate(actor))
-    return { text: PRIVATE_CHAT_ONLY, untracked: [] }
+    return { text: PRIVATE_CHAT_ONLY, untracked: [], nextWatches: [] }
   const binding = await deps.store.get(actor.telegramUserId!)
   if (!binding)
-    return { text: ASK_BIND, untracked: [] }
+    return { text: ASK_BIND, untracked: [], nextWatches: [] }
   try {
-    const match = await loadMatch(deps, binding)
+    const { match, tracked, animeRows } = await loadMatch(deps, binding)
     return {
-      text: redactSecret(formatSubscriptionList(match, binding.bangumiUsername), binding.accessToken),
+      text: redactSecret(formatSubscriptionList(match, binding.bangumiUsername, tracked, animeRows), binding.accessToken),
       untracked: match.untracked,
+      nextWatches: nextWatchesFor(match, animeRows),
     }
   }
   catch (error) {
     if (error instanceof BangumiAuthError)
-      return { text: TOKEN_EXPIRED, untracked: [] }
+      return { text: TOKEN_EXPIRED, untracked: [], nextWatches: [] }
     return {
       text: redactSecret(`读取订阅失败：${safeErrorText(error, binding.accessToken)}`, binding.accessToken),
       untracked: [],
+      nextWatches: [],
     }
   }
 }

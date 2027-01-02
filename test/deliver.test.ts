@@ -80,7 +80,7 @@ function privatePush(episodeNum: number, episodeId: number, link: string, title 
   return {
     chatId: SUBSCRIBER_ID,
     text: privateEpisodePushText(title, episodeNum, link, episodeId, SUBJECT_ID),
-    options: privateEpisodeSendOptions(link),
+    options: privateEpisodeSendOptions(link, episodeId, episodeNum),
   }
 }
 
@@ -205,13 +205,13 @@ it('private delivery uses the HTML title format and a video preview above the te
     '▶️ <a href="https://t.me/AnimeNep/139330?x=1&amp;y=2">原视频</a>',
     '💬 <a href="https://bangumi.tv/ep/9001">评论区</a>',
   ].join('\n'))
-  assert.deepEqual(env.sent[0].options, {
-    parse_mode: 'HTML',
-    link_preview_options: {
-      url: 'https://t.me/AnimeNep/139330?x=1&y=2',
-      show_above_text: true,
-    },
+  assert.deepEqual(env.sent[0].options.parse_mode, 'HTML')
+  assert.deepEqual(env.sent[0].options.link_preview_options, {
+    url: 'https://t.me/AnimeNep/139330?x=1&y=2',
+    show_above_text: true,
   })
+  assert.equal(env.sent[0].options.reply_markup.inline_keyboard[0][0].text, '✅ 标记第 10 集看过')
+  assert.equal(env.sent[0].options.reply_markup.inline_keyboard[0][0].callback_data, 'ep-watched:9001')
   assert.equal(episodePushText('https://t.me/AnimeNep/139330', 9001), '原视频：https://t.me/AnimeNep/139330\n评论区：https://bangumi.tv/ep/9001')
 })
 
@@ -337,7 +337,7 @@ it('on 2027-01-01 a subscribed previous-season title is delivered privately once
     {
       chatId: SUBSCRIBER_ID,
       text: privateEpisodePushText('学生会也有洞！', 12, 'https://t.me/AnimeNep/12', 9101, AUTUMN_ID),
-      options: privateEpisodeSendOptions('https://t.me/AnimeNep/12'),
+      options: privateEpisodeSendOptions('https://t.me/AnimeNep/12', 9101, 12),
     },
   ])
   env.sent.length = 0
@@ -367,7 +367,7 @@ it('on 2027-01-01 current-season delivery still sends tracked winter titles', as
     {
       chatId: SUBSCRIBER_ID,
       text: privateEpisodePushText('冬季新番', 1, 'https://t.me/AnimeNep/w1', 9201, WINTER_ID),
-      options: privateEpisodeSendOptions('https://t.me/AnimeNep/w1'),
+      options: privateEpisodeSendOptions('https://t.me/AnimeNep/w1', 9201, 1),
     },
   ])
 })
@@ -439,15 +439,17 @@ async function pushTwoEpisodes(failOnEpisode?: number) {
   store.pushCenter.threadID = null
   store.AT.insertOne(row.id, row.threadID, row.name_cn)
   const groupTexts: string[] = []
+  const groupMarkups: unknown[] = []
   store.bot = {
     api: {
-      sendMessage: async (_chat: string, text: string) => {
+      sendMessage: async (_chat: string, text: string, options?: { reply_markup?: unknown }) => {
         if (text.includes('原视频')) {
           const match = text.match(/AnimeNep\/(\d+)/)
           const episodeNum = match ? Number(match[1]) : 0
           if (failOnEpisode && episodeNum === failOnEpisode)
             throw new Error('telegram 400')
           groupTexts.push(text)
+          groupMarkups.push(options?.reply_markup)
         }
         return { message_id: groupTexts.length }
       },
@@ -487,7 +489,7 @@ async function pushTwoEpisodes(failOnEpisode?: number) {
       },
     })
     await handleAnimeResolve(action)
-    return { groupTexts, recorded: takeDailyPushRun() }
+    return { groupTexts, groupMarkups, recorded: takeDailyPushRun() }
   }
   finally {
     AnimeModel.updateOne = originalUpdate
@@ -498,13 +500,19 @@ async function pushTwoEpisodes(failOnEpisode?: number) {
 
 it('the daily run records only episodes the group push sent successfully, in order', async () => {
   beginDailyPushRun()
-  const { groupTexts, recorded } = await pushTwoEpisodes()
+  const { groupTexts, groupMarkups, recorded } = await pushTwoEpisodes()
   assert.deepEqual(groupTexts, [
     episodePushText('https://t.me/AnimeNep/5', 1005),
     episodePushText('https://t.me/AnimeNep/6', 1006),
   ])
   assert.deepEqual(recorded.map(item => item.pushEpisodeNum), [5, 6])
   assert.deepEqual(recorded.map(item => item.text), groupTexts)
+  const first = groupMarkups[0] as { inline_keyboard?: { text?: string, callback_data?: string }[][] }
+  const second = groupMarkups[1] as { inline_keyboard?: { text?: string, callback_data?: string }[][] }
+  assert.equal(first.inline_keyboard?.[0]?.[0]?.text, '✅ 标记第 5 集看过')
+  assert.equal(first.inline_keyboard?.[0]?.[0]?.callback_data, 'ep-watched:1005')
+  assert.equal(second.inline_keyboard?.[0]?.[0]?.text, '✅ 标记第 6 集看过')
+  assert.equal(second.inline_keyboard?.[0]?.[0]?.callback_data, 'ep-watched:1006')
 })
 
 it('a failed group send is not eligible for personal delivery', async () => {
