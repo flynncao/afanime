@@ -1,6 +1,7 @@
 import { bangumiUserApi } from './bangumi.js'
 import type { DeliverDeps } from './deliver.js'
 import type { SubscribeDeps } from './service.js'
+import { config } from '#root/config/index.js'
 import store from '#root/databases/store.js'
 import { readAnimes } from '#root/models/Anime.js'
 import {
@@ -45,9 +46,11 @@ export function productionSubscribeDeps(): SubscribeDeps {
         status: row.status,
         current_episode: row.current_episode,
         eps: row.eps,
+        threadID: row.threadID,
         episodes: (row.episodes || []).map(episode => ({
           id: episode.id,
           videoLink: episode.videoLink,
+          groupMessageId: episode.groupMessageId,
         })),
       }))
     },
@@ -56,6 +59,7 @@ export function productionSubscribeDeps(): SubscribeDeps {
       record: recordBangumiEpisodeDelivery,
     },
     requests: trackRequests,
+    groupChatId: config.groupChatID,
     async sendPrivate(chatId, text, options) {
       const bot = store.bot
       if (!bot)

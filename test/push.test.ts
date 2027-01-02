@@ -361,10 +361,12 @@ it('progress is written only for the episode that was sent', () => {
     totalEpisodes: 3,
   }
   pending.episodes[0].pushed = true
-  const midway = progressAfterSend(pending, { link: 'https://t.me/AnimeNep/2', pushEpisodeNum: 2, bangumiID: 2 })
+  const midway = progressAfterSend(pending, { link: 'https://t.me/AnimeNep/2', pushEpisodeNum: 2, bangumiID: 2 }, 441)
   assert.equal(midway.current_episode, 2)
   assert.equal(midway.status, STATUS.AIRED)
   assert.equal(midway.episodes[1].pushed, true)
+  assert.equal(midway.episodes[1].groupMessageId, 441)
+  assert.equal(midway.episodes[0].groupMessageId, undefined)
   assert.equal(midway.episodes[2].pushed, false)
   assert.equal(pending.episodes[1].pushed, false)
 

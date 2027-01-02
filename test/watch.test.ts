@@ -7,7 +7,7 @@ import {
   createBangumiUserApi,
 } from '../src/modules/subscribe/bangumi.ts'
 import { registerSubscribeCommands } from '../src/modules/subscribe/commands.ts'
-import { formatSubscriptionList, matchSeasonSubscriptions, nextWatchesFor } from '../src/modules/subscribe/match.ts'
+import { formatSubscriptionList, matchSeasonSubscriptions, nextEpisodeGroupHref, nextWatchesFor } from '../src/modules/subscribe/match.ts'
 import { nextWatchButtonLabel } from '../src/modules/subscribe/private-chat.ts'
 import {
   WATCH_BIND_TOAST,
@@ -252,6 +252,54 @@ it('completed and earlier-season tracked titles stay on the list with progress, 
   assert.equal(text.includes('上季动画'), true)
   assert.equal(text.includes('未看'), true)
   assert.equal(text.includes('上季已归档'), false)
+})
+
+const TEST_GROUP_CHAT_ID = '-100123456'
+
+it('subs links the next available episode to the stored group message', () => {
+  const match = matchSeasonSubscriptions(
+    [{ id: SUBJECT_ID, name: 'Seitokai', name_cn: TITLE, date: '2026-10-03', collectionType: 3, epStatus: 5, totalEpisodes: 12 }],
+    [{ id: SUBJECT_ID, name_cn: TITLE, status: STATUS.AIRED }],
+    NOW,
+  )
+  const row = {
+    ...animeRow(),
+    threadID: 77,
+    episodes: animeRow().episodes!.map((slot, index) => index === 5 ? { ...slot, groupMessageId: 441 } : slot),
+  }
+  assert.equal(
+    nextEpisodeGroupHref(TEST_GROUP_CHAT_ID, row, 6),
+    'https://t.me/c/123456/77/441',
+  )
+  const text = formatSubscriptionList(match, 'sai', [{ id: SUBJECT_ID, status: STATUS.AIRED }], [row], TEST_GROUP_CHAT_ID)
+  assert.equal(text.includes('<a href="https://t.me/c/123456/77/441">下一集可看第 6 集</a>'), true)
+  assert.equal(text.includes('下一集未更新'), false)
+})
+
+it('subs falls back to the anime topic when a historical episode has no group message id', () => {
+  const match = matchSeasonSubscriptions(
+    [{ id: SUBJECT_ID, name: 'Seitokai', name_cn: TITLE, date: '2026-10-03', collectionType: 3, epStatus: 5, totalEpisodes: 12 }],
+    [{ id: SUBJECT_ID, name_cn: TITLE, status: STATUS.AIRED }],
+    NOW,
+  )
+  const row = { ...animeRow(), threadID: 77 }
+  const text = formatSubscriptionList(match, 'sai', [{ id: SUBJECT_ID, status: STATUS.AIRED }], [row], TEST_GROUP_CHAT_ID)
+  assert.equal(text.includes('<a href="https://t.me/c/123456/77">下一集可看第 6 集</a>'), true)
+})
+
+it('subs keeps the next-episode line as plain text without a supergroup id or topic', () => {
+  const match = matchSeasonSubscriptions(
+    [{ id: SUBJECT_ID, name: 'Seitokai', name_cn: TITLE, date: '2026-10-03', collectionType: 3, epStatus: 5, totalEpisodes: 12 }],
+    [{ id: SUBJECT_ID, name_cn: TITLE, status: STATUS.AIRED }],
+    NOW,
+  )
+  const row = animeRow()
+  const withoutGroup = formatSubscriptionList(match, 'sai', [{ id: SUBJECT_ID, status: STATUS.AIRED }], [{ ...row, threadID: 77 }])
+  assert.equal(withoutGroup.includes('下一集可看第 6 集'), true)
+  assert.equal(withoutGroup.includes('https://t.me/c/'), false)
+  const withoutThread = formatSubscriptionList(match, 'sai', [{ id: SUBJECT_ID, status: STATUS.AIRED }], [row], TEST_GROUP_CHAT_ID)
+  assert.equal(withoutThread.includes('（在看，已看 5/12 集，下一集可看第 6 集）'), true)
+  assert.equal(withoutThread.includes('https://t.me/c/'), false)
 })
 
 it('the next episode button appears when that episode has a public link', async () => {

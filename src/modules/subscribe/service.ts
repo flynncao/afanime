@@ -30,6 +30,7 @@ export interface SubscribeDeps {
   ledger?: DeliveryLedger
   sendPrivate?: (chatId: number, text: string, options: PrivateSendOptions) => Promise<void>
   requests?: TrackRequestStore
+  groupChatId?: string
 }
 
 export interface SubscriptionView {
@@ -82,7 +83,7 @@ export async function bindBangumi(deps: SubscribeDeps, actor: ChatActor, rawToke
     const tracked = await deps.tracked()
     const match = matchSeasonSubscriptions(collections, tracked, deps.now ?? new Date())
     await deps.store.save(binding)
-    return redactSecret(formatSubscriptionList(match, me.username, tracked, await loadAnimeRows(deps)), token)
+    return redactSecret(formatSubscriptionList(match, me.username, tracked, await loadAnimeRows(deps), deps.groupChatId), token)
   }
   catch (error) {
     if (error instanceof BangumiAuthError)
@@ -100,7 +101,7 @@ export async function readSubscriptionView(deps: SubscribeDeps, actor: ChatActor
   try {
     const { match, tracked, animeRows } = await loadMatch(deps, binding)
     return {
-      text: redactSecret(formatSubscriptionList(match, binding.bangumiUsername, tracked, animeRows), binding.accessToken),
+      text: redactSecret(formatSubscriptionList(match, binding.bangumiUsername, tracked, animeRows, deps.groupChatId), binding.accessToken),
       untracked: match.untracked,
       nextWatches: nextWatchesFor(match, animeRows),
     }

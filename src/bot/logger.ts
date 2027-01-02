@@ -29,4 +29,11 @@ export default class BotLogger {
     }
     return pending
   }
+
+  static sentMessageId(sent: unknown): number | undefined {
+    const messageId = Number((sent as { message_id?: unknown } | undefined)?.message_id)
+    if (!Number.isInteger(messageId) || messageId <= 0)
+      return undefined
+    return messageId
+  }
 }

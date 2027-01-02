@@ -245,7 +245,7 @@ const AUTUMN_CATCH_ID = 554779
 const SUMMER_CATCH_ID = 600002
 const COMPLETED_CATCH_ID = 600011
 
-it('on 2027-01-01 catch-up includes still-airing previous-season titles without duplicates or skipped episodes', async () => {
+it('on 2027-01-01 catch-up includes earlier and completed tracked titles still in wish or doing', async () => {
   const autumn = animeRow({
     id: AUTUMN_CATCH_ID,
     name_cn: TITLE,
@@ -299,10 +299,147 @@ it('on 2027-01-01 catch-up includes still-airing previous-season titles without 
   assert.equal(reply, '')
   assert.deepEqual(api.sent, [
     privatePush(1, 9001, 'https://t.me/AnimeNep/1'),
+    {
+      chatId: CHAT_ID,
+      text: privateEpisodePushText('上季已完结', 1, 'https://t.me/AnimeNep/c1', 8001, COMPLETED_CATCH_ID),
+      options: privateEpisodeSendOptions('https://t.me/AnimeNep/c1', 8001, 1),
+    },
+    {
+      chatId: CHAT_ID,
+      text: privateEpisodePushText('上季已完结', 2, 'https://t.me/AnimeNep/c2', 8002, COMPLETED_CATCH_ID),
+      options: privateEpisodeSendOptions('https://t.me/AnimeNep/c2', 8002, 2),
+    },
+    {
+      chatId: CHAT_ID,
+      text: privateEpisodePushText('上季动画', 1, 'https://t.me/AnimeNep/old1', 7001, SUMMER_CATCH_ID),
+      options: privateEpisodeSendOptions('https://t.me/AnimeNep/old1', 7001, 1),
+    },
   ])
   api.sent.length = 0
   assert.equal(await catchUpBoundUser(api, privateActor), NOTHING_TO_CATCH_UP)
   assert.deepEqual(api.sent, [])
+})
+
+function eightEpisodeRow(): CatchUpAnimeRow {
+  return animeRow({
+    current_episode: 8,
+    episodes: Array.from({ length: 8 }, (_, index) => episode(9001 + index, `https://t.me/AnimeNep/${index + 1}`)),
+  })
+}
+
+it('catch-up skips episodes already watched on Bangumi for every user', async () => {
+  const api = deps({
+    rows: [eightEpisodeRow()],
+    bangumi: {
+      async me(token) {
+        if (token !== TOKEN)
+          throw new BangumiAuthError()
+        return { id: 7, username: 'sai', nickname: 'Sai' }
+      },
+      async collections(token) {
+        if (token !== TOKEN)
+          throw new BangumiAuthError()
+        return [{ id: SUBJECT_ID, name: 'Seitokai', name_cn: TITLE, date: '2026-10-03', collectionType: 3, epStatus: 5 }]
+      },
+    },
+  })
+  await api.store.save(binding())
+  const reply = await catchUpBoundUser(api, privateActor)
+  assert.equal(reply, '')
+  assert.deepEqual(api.sent.map(item => item.text), [
+    privateEpisodePushText(TITLE, 6, 'https://t.me/AnimeNep/6', 9006, SUBJECT_ID),
+    privateEpisodePushText(TITLE, 7, 'https://t.me/AnimeNep/7', 9007, SUBJECT_ID),
+    privateEpisodePushText(TITLE, 8, 'https://t.me/AnimeNep/8', 9008, SUBJECT_ID),
+  ])
+})
+
+it('catch-up sends nothing when Bangumi progress already covers every pushed episode', async () => {
+  const api = deps({
+    rows: [eightEpisodeRow()],
+    bangumi: {
+      async me(token) {
+        if (token !== TOKEN)
+          throw new BangumiAuthError()
+        return { id: 7, username: 'sai', nickname: 'Sai' }
+      },
+      async collections(token) {
+        if (token !== TOKEN)
+          throw new BangumiAuthError()
+        return [{ id: SUBJECT_ID, name: 'Seitokai', name_cn: TITLE, date: '2026-10-03', collectionType: 3, epStatus: 8 }]
+      },
+    },
+  })
+  await api.store.save(binding())
+  assert.equal(await catchUpBoundUser(api, privateActor), NOTHING_TO_CATCH_UP)
+  assert.deepEqual(api.sent, [])
+})
+
+it('catch-up on a sequel starting at episode 13 skips watched counts, not absolute episode numbers', async () => {
+  const sequelTitle = '续作动画'
+  const api = deps({
+    rows: [animeRow({
+      name_cn: sequelTitle,
+      eps: 13,
+      current_episode: 20,
+      episodes: Array.from({ length: 8 }, (_, index) => episode(9101 + index, `https://t.me/AnimeNep/${13 + index}`)),
+    })],
+    bangumi: {
+      async me(token) {
+        if (token !== TOKEN)
+          throw new BangumiAuthError()
+        return { id: 7, username: 'sai', nickname: 'Sai' }
+      },
+      async collections(token) {
+        if (token !== TOKEN)
+          throw new BangumiAuthError()
+        return [{ id: SUBJECT_ID, name: 'Sequel', name_cn: sequelTitle, date: '2026-10-03', collectionType: 3, epStatus: 5 }]
+      },
+    },
+  })
+  await api.store.save(binding())
+  const reply = await catchUpBoundUser(api, privateActor)
+  assert.equal(reply, '')
+  assert.deepEqual(api.sent.map(item => item.text), [
+    privateEpisodePushText(sequelTitle, 18, 'https://t.me/AnimeNep/18', 9106, SUBJECT_ID),
+    privateEpisodePushText(sequelTitle, 19, 'https://t.me/AnimeNep/19', 9107, SUBJECT_ID),
+    privateEpisodePushText(sequelTitle, 20, 'https://t.me/AnimeNep/20', 9108, SUBJECT_ID),
+  ])
+})
+
+it('catch-up still stops before a gap after skipping Bangumi-watched episodes', async () => {
+  const api = deps({
+    rows: [animeRow({
+      current_episode: 8,
+      episodes: [
+        episode(9001, 'https://t.me/AnimeNep/1'),
+        episode(9002, 'https://t.me/AnimeNep/2'),
+        episode(9003, 'https://t.me/AnimeNep/3'),
+        episode(9004, 'https://t.me/AnimeNep/4'),
+        episode(9005, 'https://t.me/AnimeNep/5'),
+        episode(9006, ''),
+        episode(9007, 'https://t.me/AnimeNep/7'),
+        episode(9008, 'https://t.me/AnimeNep/8'),
+      ],
+    })],
+    bangumi: {
+      async me(token) {
+        if (token !== TOKEN)
+          throw new BangumiAuthError()
+        return { id: 7, username: 'sai', nickname: 'Sai' }
+      },
+      async collections(token) {
+        if (token !== TOKEN)
+          throw new BangumiAuthError()
+        return [{ id: SUBJECT_ID, name: 'Seitokai', name_cn: TITLE, date: '2026-10-03', collectionType: 3, epStatus: 3 }]
+      },
+    },
+  })
+  await api.store.save(binding())
+  await catchUpBoundUser(api, privateActor)
+  assert.deepEqual(api.sent.map(item => item.text), [
+    privateEpisodePushText(TITLE, 4, 'https://t.me/AnimeNep/4', 9004, SUBJECT_ID),
+    privateEpisodePushText(TITLE, 5, 'https://t.me/AnimeNep/5', 9005, SUBJECT_ID),
+  ])
 })
 
 async function withBot(api: ReturnType<typeof deps>, run: (bot: Bot, sent: {
