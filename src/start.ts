@@ -9,6 +9,7 @@ import { SocksProxyAgent } from 'socks-proxy-agent'
 import Logger from './utils/logger.js'
 import db from './databases/store.js'
 import { init } from './bot/index.js'
+import { runnerOptions } from './bot/runner-options.js'
 import { activeJobs } from './modules/crons/jobs.js'
 import type { AnimeContext } from './types/index.js'
 import { connectMongodb } from './utils/mongodb.js'
@@ -50,7 +51,7 @@ try {
     return response
   })
 
-  const runner = run(db.bot)
+  const runner = run(db.bot, runnerOptions)
   const stop = () => {
     for (const job of db.cronInstance!)
       job.stop()
