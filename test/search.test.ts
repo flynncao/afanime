@@ -239,7 +239,10 @@ it('an unbound user can search 学生会也有洞！ and open subject 554779', a
   const { bot, sent } = createBot(deps)
   await send(bot, 1, `/search ${TITLE}`)
   assert.equal(sent[0].text, SEARCH_PICK)
-  const labels = sent[0].markup?.inline_keyboard?.flat().map(button => button.text) ?? []
+  const keyboard = sent[0].markup?.inline_keyboard ?? []
+  assert.equal(keyboard[0]?.length > 0, true)
+  assert.equal(keyboard.some(row => row.length === 0), false)
+  const labels = keyboard.flat().map(button => button.text)
   assert.equal(labels.some(label => label?.includes(TITLE) && label.includes('2026')), true)
   const callback = sent[0].markup?.inline_keyboard?.flat().find(button => button.text?.includes(`${TITLE} (`))?.callback_data
   assert.equal(callback, `search-sub:${SUBJECT_ID}`)

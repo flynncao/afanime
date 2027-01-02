@@ -1,5 +1,9 @@
 # Changelog
 
+## Search result buttons start on the first row
+
+Private search results now put the first title button on the first keyboard row.
+
 ## Private chat can search Bangumi anime
 
 A private `/search 关键词` looks up public Bangumi anime, skips NSFW titles, and shows up to five results as buttons with the title and year. Choosing a result opens a card with the Chinese title, air date, Bangumi rating when present, synopsis, Bangumi link, and whether the group currently tracks that title. A Chinese synopsis that is followed by `[简介原文]` keeps only the Chinese part. 「搜索番剧」 on the private menu asks for the name, and `/exit` cancels. Group `/search` asks the user to continue in private chat. Binding and feedback still work after leaving search.

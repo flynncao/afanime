@@ -39,8 +39,11 @@ function isPrivate(ctx: AnimeContext): boolean {
 
 function resultsKeyboard(hits: SearchHit[]) {
   const keyboard = new InlineKeyboard()
-  for (const hit of hits)
-    keyboard.row().text(hitButtonLabel(hit), searchCallbackData(hit.id))
+  for (const [index, hit] of hits.entries()) {
+    if (index > 0)
+      keyboard.row()
+    keyboard.text(hitButtonLabel(hit), searchCallbackData(hit.id))
+  }
   return keyboard
 }
 
