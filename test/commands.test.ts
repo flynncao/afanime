@@ -21,7 +21,7 @@ const { default: authorization } = await import('../src/middlewares/authorizatio
 const { registerSubscribeCommands } = await import('../src/modules/subscribe/commands.ts')
 const { registerFeedbackCommands } = await import('../src/modules/feedback/commands.ts')
 
-const USER_COMMANDS = ['start', 'about', 'schedule', 'bind', 'subs', 'unbind', 'feedback']
+const USER_COMMANDS = ['start', 'about', 'schedule', 'search', 'bind', 'subs', 'unbind', 'feedback']
 const ADMIN_COMMANDS = ['create', 'season', 'dashboard', 'info', 'getid', 'cron']
 const REMOVED_COMMANDS = ['help', 'settings', 'menu', 'relation']
 

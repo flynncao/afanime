@@ -7,6 +7,7 @@ export const userCommandList: Command[] = [
   { command: 'start', description: '欢迎信息.' },
   { command: 'about', description: `关于${config.botName ? config.botName : '这个机器人'}` },
   { command: 'schedule', description: '显示本周动画放送时间表' },
+  { command: 'search', description: '私聊搜索番剧简介，并查看群里是否在追更' },
   { command: 'bind', description: '私聊绑定 Bangumi Access Token，并列出本季订阅' },
   { command: 'subs', description: '私聊查看本季 Bangumi 订阅' },
   { command: 'unbind', description: '解除 Bangumi 绑定并删除保存的令牌' },

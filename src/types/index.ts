@@ -11,6 +11,7 @@ export interface SessionData {
   message?: string
   awaitingBangumiToken?: boolean
   awaitingFeedback?: boolean
+  awaitingSearch?: boolean
 }
 export type AnimeContext = Context & SessionFlavor<SessionData> & ConversationFlavor
 

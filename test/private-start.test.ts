@@ -6,6 +6,7 @@ import { registerSubscribeCommands } from '../src/modules/subscribe/commands.ts'
 import {
   ASK_TOKEN,
   MENU_BIND,
+  MENU_SEARCH,
   MENU_SUBS,
   MENU_UNBIND,
   PRIVATE_START,
@@ -117,7 +118,7 @@ it('plain private greetings are recognized and longer messages are not', () => {
   assert.equal(isPrivateGreeting('绑定'), false)
 })
 
-it('private /start returns the bind guide and the three-button reply keyboard', async () => {
+it('private /start returns the bind guide and the reply keyboard', async () => {
   const { bot, sent } = createBot()
   await send(bot, 1, '/start', { id: CHAT_ID, type: 'private' })
   assert.equal(sent.length, 1)
@@ -126,7 +127,9 @@ it('private /start returns the bind guide and the three-button reply keyboard', 
   assert.equal(PRIVATE_START.includes('原视频链接'), true)
   assert.equal(PRIVATE_START.includes('原视频直接发'), false)
   assert.equal(PRIVATE_START.includes('直接发到这个私聊'), false)
-  assert.deepEqual(sent[0].markup?.keyboard?.flat().map(button => button.text), [MENU_BIND, MENU_SUBS, MENU_UNBIND])
+  assert.equal(sent[0].text.includes('搜索番剧'), true)
+  assert.equal(sent[0].text.includes('/search'), true)
+  assert.deepEqual(sent[0].markup?.keyboard?.flat().map(button => button.text), [MENU_BIND, MENU_SUBS, MENU_UNBIND, MENU_SEARCH])
   assert.equal(sent[0].markup?.resize_keyboard, true)
   assert.notEqual(sent[0].markup?.one_time_keyboard, true)
 })
@@ -139,7 +142,7 @@ it('a private greeting uses the same bind guide and keyboard as /start', async (
   assert.equal(sent.length, 3)
   for (const item of sent) {
     assert.equal(item.text, PRIVATE_START)
-    assert.deepEqual(item.markup?.keyboard?.flat().map(button => button.text), [MENU_BIND, MENU_SUBS, MENU_UNBIND])
+    assert.deepEqual(item.markup?.keyboard?.flat().map(button => button.text), [MENU_BIND, MENU_SUBS, MENU_UNBIND, MENU_SEARCH])
     assert.equal(item.markup?.resize_keyboard, true)
   }
 })

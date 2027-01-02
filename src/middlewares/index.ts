@@ -13,6 +13,7 @@ function initial(): SessionData {
     message: '',
     awaitingBangumiToken: false,
     awaitingFeedback: false,
+    awaitingSearch: false,
   }
 }
 export default function registerCriticalMiddlewares() {

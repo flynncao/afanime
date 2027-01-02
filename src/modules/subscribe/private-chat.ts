@@ -1,4 +1,5 @@
 import { InlineKeyboard, Keyboard } from 'grammy'
+import { clearPrivateWaits } from './private-input.js'
 import { requestCallbackData } from './request.js'
 import { displayName } from '#root/modules/anime/season.js'
 import type { AnimeContext } from '#root/types/index.js'
@@ -9,6 +10,7 @@ export const MENU_SUBS = '我的订阅'
 export const MENU_UNBIND = '解除绑定'
 export const MENU_CATCH_UP = '补看已更新'
 export const MENU_REQUEST = '请求追更'
+export const MENU_SEARCH = '搜索番剧'
 export const CATCH_UP_CALLBACK = 'catchup-updated'
 export const CREATE_TOKEN_BUTTON = '创建 Access Token'
 
@@ -18,6 +20,7 @@ export const PRIVATE_START = [
   '点下方「绑定」，或发送 /bind。',
   '查看订阅用「我的订阅」或 /subs。',
   '解除绑定用「解除绑定」或 /unbind。',
+  '搜索番剧简介用「搜索番剧」或 /search。',
 ].join('\n')
 
 export const ASK_TOKEN = [
@@ -35,6 +38,8 @@ export function privateMenuKeyboard() {
     .text(MENU_BIND)
     .text(MENU_SUBS)
     .text(MENU_UNBIND)
+    .row()
+    .text(MENU_SEARCH)
     .resized()
     .persistent()
 }
@@ -59,8 +64,7 @@ export function isPrivateGreeting(text: string): boolean {
 }
 
 export async function replyPrivateStart(ctx: AnimeContext) {
-  ctx.session.awaitingBangumiToken = false
-  ctx.session.awaitingFeedback = false
+  clearPrivateWaits(ctx.session)
   await ctx.reply(PRIVATE_START, { reply_markup: privateMenuKeyboard() })
 }
 

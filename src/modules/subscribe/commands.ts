@@ -22,6 +22,7 @@ import {
   replyPrivateStart,
   subscriptionListKeyboard,
 } from './private-chat.js'
+import { clearPrivateWaits } from './private-input.js'
 import { looksLikeAccessToken, normalizeAccessToken, redactSecret } from './token.js'
 import type { AnimeContext } from '#root/types/index.js'
 import Logger from '#root/utils/logger.js'
@@ -71,8 +72,7 @@ async function finishBind(ctx: AnimeContext, deps: SubscribeDeps, rawToken: stri
 }
 
 async function handleBind(ctx: AnimeContext, deps: SubscribeDeps, rawArg: string) {
-  ctx.session.awaitingBangumiToken = false
-  ctx.session.awaitingFeedback = false
+  clearPrivateWaits(ctx.session)
   if (ctx.chat?.type !== 'private') {
     const arg = normalizeAccessToken(rawArg)
     if (arg)
@@ -90,29 +90,25 @@ async function handleBind(ctx: AnimeContext, deps: SubscribeDeps, rawArg: string
 }
 
 async function handleSubs(ctx: AnimeContext, deps: SubscribeDeps) {
-  ctx.session.awaitingBangumiToken = false
-  ctx.session.awaitingFeedback = false
+  clearPrivateWaits(ctx.session)
   const view = await readSubscriptionView(deps, actorFrom(ctx))
   await ctx.reply(view.text, listReplyOptions(view.text, view.untracked))
 }
 
 async function handleTrackRequest(ctx: AnimeContext, deps: SubscribeDeps, subjectId: number) {
-  ctx.session.awaitingBangumiToken = false
-  ctx.session.awaitingFeedback = false
+  clearPrivateWaits(ctx.session)
   const reply = await requestTrackUpdate(deps, actorFrom(ctx), subjectId)
   await ctx.reply(reply)
 }
 
 async function handleUnbind(ctx: AnimeContext, deps: SubscribeDeps) {
-  ctx.session.awaitingBangumiToken = false
-  ctx.session.awaitingFeedback = false
+  clearPrivateWaits(ctx.session)
   const reply = await unbindBangumi(deps, actorFrom(ctx))
   await ctx.reply(reply)
 }
 
 async function handleCatchUp(ctx: AnimeContext, deps: SubscribeDeps) {
-  ctx.session.awaitingBangumiToken = false
-  ctx.session.awaitingFeedback = false
+  clearPrivateWaits(ctx.session)
   const reply = await catchUpBoundUser(deps, actorFrom(ctx))
   if (reply)
     await ctx.reply(reply)
@@ -184,7 +180,7 @@ export function registerSubscribeCommands(bot: Bot<AnimeContext>, deps: Subscrib
       return
     }
     if (text === '/exit') {
-      ctx.session.awaitingBangumiToken = false
+      clearPrivateWaits(ctx.session)
       await ctx.reply(BIND_CANCELLED)
       return
     }
@@ -192,7 +188,7 @@ export function registerSubscribeCommands(bot: Bot<AnimeContext>, deps: Subscrib
       await next()
       return
     }
-    ctx.session.awaitingBangumiToken = false
+    clearPrivateWaits(ctx.session)
     await finishBind(ctx, deps, text)
   })
 

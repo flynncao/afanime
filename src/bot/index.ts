@@ -12,6 +12,8 @@ import { initCrons } from '#root/modules/crons/index.js'
 import { registerSubscribeCommands } from '#root/modules/subscribe/commands.js'
 import { productionSubscribeDeps } from '#root/modules/subscribe/runtime.js'
 import { registerFeedbackCommands } from '#root/modules/feedback/commands.js'
+import { registerSearchCommands } from '#root/modules/search/commands.js'
+import { productionSearchDeps } from '#root/modules/search/runtime.js'
 import { config } from '#root/config/index.js'
 
 export async function init() {
@@ -22,6 +24,7 @@ export async function init() {
   createAllConversations()
   await createAllMenus()
   registerCommandHandler()
+  registerSearchCommands(bot, productionSearchDeps())
   registerSubscribeCommands(bot, productionSubscribeDeps())
   registerFeedbackCommands(bot, { dir: config.feedbackDir })
   await publishBotCommands(bot.api, config.adminChatIDs ?? [], config.groupChatID)
