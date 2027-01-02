@@ -78,7 +78,7 @@ async function sendPrivateEpisode(
     await deps.sendPrivate(
       live.telegramChatId,
       privateEpisodePushText(title, push.pushEpisodeNum, push.link, push.episodeId, push.subjectId),
-      privateEpisodeSendOptions(push.link),
+      privateEpisodeSendOptions(push.link, push.episodeId, push.pushEpisodeNum),
     )
     await deps.ledger.record(live.telegramUserId, push.episodeId, push.subjectId)
   }

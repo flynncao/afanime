@@ -1,6 +1,8 @@
 import { InlineKeyboard, Keyboard } from 'grammy'
 import { clearPrivateWaits } from './private-input.js'
 import { requestCallbackData } from './request.js'
+import type { NextWatch } from './match.js'
+import { episodeNextCallback } from '#root/modules/anime/push-text.js'
 import { displayName } from '#root/modules/anime/season.js'
 import type { AnimeContext } from '#root/types/index.js'
 
@@ -26,8 +28,9 @@ export const PRIVATE_START = [
 export const ASK_TOKEN = [
   '请按下面步骤绑定 Bangumi：',
   '1. 点「创建 Access Token」打开 Bangumi',
-  '2. 权限只勾选「获取用户收藏」（read:collection）',
+  '2. 权限勾选「获取用户收藏」（read:collection）和「修改用户收藏」（write:collection）',
   '3. 创建后把 Access Token 发到这里',
+  '已有只读令牌仍可用于 /subs 和推送。标记看过需要写入权限，请重新 /bind。',
   '发送 /exit 取消。',
 ].join('\n')
 
@@ -48,8 +51,19 @@ export function bindTokenKeyboard() {
   return new InlineKeyboard().url(CREATE_TOKEN_BUTTON, TOKEN_CREATE_URL)
 }
 
-export function subscriptionListKeyboard(untracked: { id: number, name?: string, name_cn?: string }[]) {
+export function nextWatchButtonLabel(title: string, episodeNum: number): string {
+  const name = title.trim()
+  const label = name ? `▶️ 看《${name}》第 ${episodeNum} 集` : `▶️ 看第 ${episodeNum} 集`
+  return label.slice(0, 64)
+}
+
+export function subscriptionListKeyboard(
+  untracked: { id: number, name?: string, name_cn?: string }[],
+  nextWatches: NextWatch[] = [],
+) {
   const keyboard = new InlineKeyboard().text(MENU_CATCH_UP, CATCH_UP_CALLBACK)
+  for (const watch of nextWatches)
+    keyboard.row().text(nextWatchButtonLabel(watch.title, watch.episodeNum), episodeNextCallback(watch.episodeId))
   for (const item of untracked) {
     const title = displayName(item)
     const label = title ? `${MENU_REQUEST}：${title}` : MENU_REQUEST

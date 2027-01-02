@@ -112,7 +112,7 @@ export async function catchUpBoundUser(deps: SubscribeDeps, actor: ChatActor): P
           await deps.sendPrivate(
             live.telegramChatId,
             privateEpisodePushText(episode.title, episode.episodeNum, episode.link, episode.episodeId, episode.subjectId),
-            privateEpisodeSendOptions(episode.link),
+            privateEpisodeSendOptions(episode.link, episode.episodeId, episode.episodeNum),
           )
           await deps.ledger.record(live.telegramUserId, episode.episodeId, episode.subjectId)
           sent++

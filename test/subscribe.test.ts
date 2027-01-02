@@ -113,13 +113,21 @@ it('on 2027-01-01 the list shows tracked previous-season titles that are still a
   assert.deepEqual(match.untracked.map(item => item.id), [])
   assert.deepEqual(match.previousTracked.map(item => item.id), [554779])
   assert.deepEqual(match.previousDelivery.map(item => item.id).sort(), [554779, 600011])
-  const text = formatSubscriptionList(match, 'sai')
-  assert.equal(text.includes('2026年秋季 想看/在看，群里仍在追更 1 部：'), true)
-  assert.equal(text.includes('<a href="https://bgm.tv/subject/554779">学生会也有洞！</a>（在看）'), true)
+  assert.deepEqual(match.listedEarlier.map(item => item.id).sort(), [554779, 600002, 600011])
+  const text = formatSubscriptionList(match, 'sai', [
+    { id: 554779, name_cn: '学生会也有洞！', status: STATUS.AIRED },
+    { id: 600011, name_cn: '上季已完结', status: STATUS.COMPLETED },
+    { id: 600012, name_cn: '上季已归档', status: STATUS.ARCHIVED },
+    { id: 600002, name_cn: '上季动画', status: STATUS.AIRED },
+    { id: 700001, name_cn: '冬季新番', status: STATUS.AIRED },
+  ])
+  assert.equal(text.includes('更早季或已完结、仍在想看/在看 3 部：'), true)
+  assert.equal(text.includes('<a href="https://bgm.tv/subject/554779">学生会也有洞！</a>（在看，未看，下一集未更新）'), true)
   assert.equal(text.includes('上季未追更'), false)
-  assert.equal(text.includes('上季已完结'), false)
+  assert.equal(text.includes('上季已完结'), true)
+  assert.equal(text.includes('已完结'), true)
   assert.equal(text.includes('上季已归档'), false)
-  assert.equal(text.includes('上季动画'), false)
+  assert.equal(text.includes('上季动画'), true)
   assert.equal(text.includes('冬季新番'), true)
 })
 
@@ -137,9 +145,13 @@ it('the previous-season list section is omitted when no tracked title is still a
     winter,
   )
   assert.deepEqual(match.previousTracked, [])
-  const text = formatSubscriptionList(match, 'sai')
-  assert.equal(text.includes('仍在追更'), false)
-  assert.equal(text.includes('学生会也有洞！'), false)
+  assert.deepEqual(match.listedEarlier.map(item => item.id), [554779])
+  const text = formatSubscriptionList(match, 'sai', [
+    { id: 554779, name_cn: '学生会也有洞！', status: STATUS.COMPLETED },
+    { id: 700001, name_cn: '冬季新番', status: STATUS.AIRED },
+  ])
+  assert.equal(text.includes('学生会也有洞！'), true)
+  assert.equal(text.includes('已完结'), true)
 })
 
 function visibleText(html: string): string {
@@ -147,7 +159,7 @@ function visibleText(html: string): string {
 }
 
 function assertReadableList(text: string) {
-  assert.equal(text.includes('<a href="https://bgm.tv/subject/554779">学生会也有洞！</a>（在看）'), true)
+  assert.equal(text.includes('<a href="https://bgm.tv/subject/554779">学生会也有洞！</a>（在看，未看，下一集未更新）'), true)
   assert.equal(text.includes('<a href="https://bgm.tv/subject/600001">想看新番</a>（想看）'), true)
   assert.equal(visibleText(text).includes('554779'), false)
   assert.equal(visibleText(text).includes('600001'), false)
@@ -168,7 +180,7 @@ it('subscription list links titles, escapes HTML, and keeps empty sections reada
   assert.equal(text, [
     '已绑定 Bangumi：sai',
     '2026年秋季 想看/在看，群里正在追更 1 部：',
-    '- <a href="https://bgm.tv/subject/554779">学生会也有洞！</a>（在看）',
+    '- <a href="https://bgm.tv/subject/554779">学生会也有洞！</a>（在看，未看，下一集未更新）',
     '本季想看/在看，群里还没有开始追更 1 部：',
     '- <a href="https://bgm.tv/subject/600001">想看新番</a>（想看）',
     '再看一次点「我的订阅」。解除绑定点「解除绑定」。',
@@ -181,9 +193,11 @@ it('subscription list links titles, escapes HTML, and keeps empty sections reada
     untracked: [{ id: 2, name: 'X>Y', name_cn: '', date: '2026-10-02', collectionType: 1 }],
     previousTracked: [],
     previousDelivery: [],
+    listedTracked: [{ id: 1, name: 'A&B', name_cn: 'A&B <C>', date: '2026-10-01', collectionType: 3 }],
+    listedEarlier: [],
   }, 'sai&co')
   assert.equal(escaped.includes('已绑定 Bangumi：sai&amp;co'), true)
-  assert.equal(escaped.includes('<a href="https://bgm.tv/subject/1">A&amp;B &lt;C&gt;</a>（在看）'), true)
+  assert.equal(escaped.includes('<a href="https://bgm.tv/subject/1">A&amp;B &lt;C&gt;</a>（在看，未看，下一集未更新）'), true)
   assert.equal(escaped.includes('<a href="https://bgm.tv/subject/2">X&gt;Y</a>（想看）'), true)
   assert.equal(escaped.includes('A&B <C>'), false)
   assert.equal(escaped.includes('X>Y'), false)
@@ -195,6 +209,8 @@ it('subscription list links titles, escapes HTML, and keeps empty sections reada
     untracked: [],
     previousTracked: [],
     previousDelivery: [],
+    listedTracked: [],
+    listedEarlier: [],
   }, 'sai')
   assert.equal(empty.includes('群里正在追更 0 部：'), true)
   assert.equal(empty.includes('群里还没有开始追更 0 部：'), true)
@@ -257,7 +273,7 @@ it('on 2027-01-01 /subs lists a still-airing previous-season tracked title and o
     boundAt: NOW,
   })
   const text = await listSubscriptions(api, privateActor)
-  assert.equal(text.includes('2026年秋季 想看/在看，群里仍在追更 1 部：'), true)
+  assert.equal(text.includes('更早季或已完结、仍在想看/在看 1 部：'), true)
   assert.equal(text.includes('学生会也有洞！'), true)
   assert.equal(text.includes('上季未追更'), false)
   assert.equal(text.includes('请求追更'), false)
@@ -297,7 +313,12 @@ it('Bangumi client treats 401 as an auth error and pages wish and doing collecti
         status: 200,
         data: {
           total: 1,
-          data: [{ subject_id: 554779, type: 3, subject: { name: 'Seitokai', name_cn: '学生会也有洞！', date: '2026-10-03' } }],
+            data: [{
+              subject_id: 554779,
+              type: 3,
+              ep_status: 5,
+              subject: { name: 'Seitokai', name_cn: '学生会也有洞！', date: '2026-10-03', eps: 12, total_episodes: 13 },
+            }],
         },
       }
     },
@@ -307,6 +328,9 @@ it('Bangumi client treats 401 as an auth error and pages wish and doing collecti
   assert.equal(me.username, 'sai')
   const rows = await api.collections(TOKEN, 'sai')
   assert.deepEqual(rows.map(row => row.id).sort(), [554779, 600001])
+  assert.equal(rows.find(row => row.id === 554779)?.epStatus, 5)
+  assert.equal(rows.find(row => row.id === 554779)?.totalEpisodes, 12)
+  assert.equal(rows.find(row => row.id === 600001)?.epStatus, 0)
   assert.equal(calls.some(call => call.token === TOKEN && call.url.includes('/collections')), true)
 })
 
@@ -437,6 +461,8 @@ it('private /bind waits for the next message and rejects an invalid token', asyn
   assert.equal(replies[0], ASK_TOKEN)
   assert.equal(ASK_TOKEN.includes('获取用户收藏'), true)
   assert.equal(ASK_TOKEN.includes('read:collection'), true)
+  assert.equal(ASK_TOKEN.includes('修改用户收藏'), true)
+  assert.equal(ASK_TOKEN.includes('write:collection'), true)
   const bindMarkup = markups[0] as { inline_keyboard?: { text?: string, url?: string }[][] }
   assert.equal(bindMarkup.inline_keyboard?.[0]?.[0]?.text, CREATE_TOKEN_BUTTON)
   assert.equal(bindMarkup.inline_keyboard?.[0]?.[0]?.url, TOKEN_CREATE_URL)

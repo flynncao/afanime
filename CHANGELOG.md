@@ -1,5 +1,11 @@
 # Changelog
 
+## Subscription watch progress and Bangumi episode marks
+
+`/subs` and 「我的订阅」 now keep every non-archived group-tracked title that is still in the user's Bangumi wish or doing list, including earlier seasons and titles whose group status is completed. Archived titles stay hidden. Each tracked title shows Bangumi watch progress from `ep_status`, a completed label when the group has finished airing it, and whether the next episode is already available with a public video link. When that next episode is available, the list adds a button that sends the private episode card.
+
+Private episode messages from daily delivery, 「补看已更新」, and the next-episode button, plus group episode pushes, include 「✅ 标记第 N 集看过」. Tapping it marks that episode watched on the clicker's Bangumi account. A private chat then changes the button to 「✅ 已标记看过」. A group message keeps the original button so other members can mark the same episode. An unbound user is asked to bind in private chat. A token without write permission is asked to `/bind` again. `/bind` now asks for both read and write collection permissions. Existing read-only tokens still work for `/subs` and pushes.
+
 ## Search result buttons start on the first row
 
 Private search results now put the first title button on the first keyboard row.
