@@ -26,6 +26,7 @@ export interface TrackedAnimeRef {
 export interface WatchEpisodeSlot {
   id: number
   videoLink?: string
+  groupMessageId?: number
 }
 
 export interface WatchAnimeRow {
@@ -34,6 +35,7 @@ export interface WatchAnimeRow {
   status?: number
   current_episode?: number
   eps?: number
+  threadID?: number
   episodes?: WatchEpisodeSlot[]
 }
 
@@ -217,11 +219,61 @@ export function nextWatchesFor(
   return watches
 }
 
+function positiveInt(value: unknown): number | undefined {
+  const count = Number(value)
+  if (!Number.isInteger(count) || count <= 0)
+    return undefined
+  return count
+}
+
+export function internalSupergroupId(groupChatId: string | undefined): string | undefined {
+  const raw = String(groupChatId ?? '').trim()
+  if (!raw.startsWith('-100'))
+    return undefined
+  const internal = raw.slice(4)
+  if (!/^\d+$/.test(internal))
+    return undefined
+  return internal
+}
+
+export function nextEpisodeGroupHref(
+  groupChatId: string | undefined,
+  anime: WatchAnimeRow | undefined,
+  episodeNum: number,
+): string | undefined {
+  const internal = internalSupergroupId(groupChatId)
+  if (!internal || !anime)
+    return undefined
+  const start = seasonStart(anime.eps)
+  const slot = (anime.episodes ?? [])[episodeNum - start]
+  const messageId = positiveInt(slot?.groupMessageId)
+  const threadID = positiveInt(anime.threadID)
+  if (messageId) {
+    if (threadID)
+      return `https://t.me/c/${internal}/${threadID}/${messageId}`
+    return `https://t.me/c/${internal}/${messageId}`
+  }
+  if (threadID)
+    return `https://t.me/c/${internal}/${threadID}`
+  return undefined
+}
+
+function nextEpisodePart(
+  episodeNum: number,
+  anime: WatchAnimeRow | undefined,
+  groupChatId: string | undefined,
+): string {
+  const text = `下一集可看第 ${episodeNum} 集`
+  const href = nextEpisodeGroupHref(groupChatId, anime, episodeNum)
+  return href ? `<a href="${href}">${text}</a>` : text
+}
+
 function lineFor(
   item: CollectionAnime,
   trackedById: Map<number, TrackedAnimeRef>,
   animeById: Map<number, WatchAnimeRow>,
   showWatch: boolean,
+  groupChatId: string | undefined,
 ): string {
   const title = escapeHtml(displayName(item))
   const parts = [collectionLabel(item.collectionType)]
@@ -229,8 +281,9 @@ function lineFor(
     parts.push(progressLabel(item))
     if (trackedById.get(item.id)?.status === STATUS.COMPLETED)
       parts.push('已完结')
-    const next = nextWatchFor(item, animeById.get(item.id))
-    parts.push(next ? `下一集可看第 ${next.episodeNum} 集` : '下一集未更新')
+    const anime = animeById.get(item.id)
+    const next = nextWatchFor(item, anime)
+    parts.push(next ? nextEpisodePart(next.episodeNum, anime, groupChatId) : '下一集未更新')
   }
   return `- <a href="https://bgm.tv/subject/${item.id}">${title}</a>（${parts.join('，')}）`
 }
@@ -244,6 +297,7 @@ export function formatSubscriptionList(
   username: string,
   tracked: TrackedAnimeRef[] = [],
   animeRows: WatchAnimeRow[] = [],
+  groupChatId?: string,
 ): string {
   const trackedById = new Map(tracked.map(row => [row.id, row]))
   const animeById = new Map(animeRows.map(row => [row.id, row]))
@@ -256,16 +310,16 @@ export function formatSubscriptionList(
   if (listedTracked.length === 0)
     lines.push('- （无）')
   for (const item of listedTracked)
-    lines.push(lineFor(item, trackedById, animeById, true))
+    lines.push(lineFor(item, trackedById, animeById, true, groupChatId))
   lines.push(`本季想看/在看，群里还没有开始追更 ${match.untracked.length} 部：`)
   if (match.untracked.length === 0)
     lines.push('- （无）')
   for (const item of match.untracked)
-    lines.push(lineFor(item, trackedById, animeById, false))
+    lines.push(lineFor(item, trackedById, animeById, false, groupChatId))
   if (listedEarlier.length > 0) {
     lines.push(`更早季或已完结、仍在想看/在看 ${listedEarlier.length} 部：`)
     for (const item of listedEarlier)
-      lines.push(lineFor(item, trackedById, animeById, true))
+      lines.push(lineFor(item, trackedById, animeById, true, groupChatId))
   }
   lines.push('再看一次点「我的订阅」。解除绑定点「解除绑定」。')
   return lines.join('\n')

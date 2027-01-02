@@ -17,6 +17,7 @@ const catchingUp = new Set<number>()
 export interface CatchUpEpisodeSlot {
   id: number
   videoLink?: string
+  groupMessageId?: number
 }
 
 export interface CatchUpAnimeRow {
@@ -25,6 +26,7 @@ export interface CatchUpAnimeRow {
   status?: number
   current_episode?: number
   eps?: number
+  threadID?: number
   episodes?: CatchUpEpisodeSlot[]
 }
 
@@ -98,11 +100,14 @@ export async function catchUpBoundUser(deps: SubscribeDeps, actor: ChatActor): P
     const match = matchSeasonSubscriptions(collections, rows, deps.now ?? new Date())
     const byId = new Map(rows.map(row => [row.id, row]))
     let sent = 0
-    for (const item of [...match.tracked, ...match.previousTracked]) {
+    for (const item of [...match.listedTracked, ...match.listedEarlier]) {
       const anime = byId.get(item.id)
       if (!anime)
         continue
+      const epStatus = item.epStatus ?? 0
       for (const episode of contiguousCatchUpEpisodes(anime)) {
+        if (episode.episodeNum <= epStatus)
+          continue
         const live = await deps.store.get(binding.telegramUserId)
         if (!live)
           return ASK_BIND
